@@ -5,6 +5,9 @@
 
 #include <windows.h>
 #include <cstring>
+#include <unknwn.h>
+#include <d3d12.h>
+#include <d3dcompiler.h>
 
 #include <winrt/Windows.ApplicationModel.Core.h>
 #include <winrt/Windows.Foundation.h>
@@ -29,8 +32,8 @@ std::ofstream g_log;
 // Cada arranque de la app prueba una variante (el número se guarda en LocalState\variant.txt).
 int g_variant = 0;
 bool g_lost = false;
-const char* kVariantName[] = {"normal", "d3d_skip_shader_optimizations", "disable_robustness", "shader sin arreglo"};
-constexpr int kVariants = 4;
+const char* kVariantName[] = {"Dawn normal", "D3D12 puro SM 5.0", "D3D12 puro SM 5.1"};
+constexpr int kVariants = 3;
 
 void Log(const std::string& line) {
     if (g_log.is_open()) {
@@ -46,18 +49,6 @@ const char* kShader = R"(
 @vertex fn vs(@builtin(vertex_index) i : u32) -> @builtin(position) vec4f {
     var p = array<vec2f, 3>(vec2f(0.0, 0.6), vec2f(-0.6, -0.6), vec2f(0.6, -0.6));
     return vec4f(p[i], 0.0, 1.0);
-}
-@fragment fn fs() -> @location(0) vec4f {
-    return vec4f(1.0, 0.0, 0.0, 1.0);
-}
-)";
-
-// Mismo triángulo, sin indexar un arreglo con vertex_index.
-const char* kShaderSimple = R"(
-@vertex fn vs(@builtin(vertex_index) i : u32) -> @builtin(position) vec4f {
-    let x = select(select(-0.6, 0.6, i == 2u), 0.0, i == 0u);
-    let y = select(-0.6, 0.6, i == 0u);
-    return vec4f(x, y, 0.0, 1.0);
 }
 @fragment fn fs() -> @location(0) vec4f {
     return vec4f(1.0, 0.0, 0.0, 1.0);
@@ -127,10 +118,6 @@ bool InitGfx(Gfx& g, void* coreWindow, uint32_t width, uint32_t height) {
 
     // 4) Dispositivo
     wgpu::DeviceDescriptor dd{};
-    const char* off = kVariantName[g_variant];  // en las variantes 1 y 2 el nombre es el toggle
-    wgpu::DawnTogglesDescriptor toggles{};
-    if (g_variant == 1) { toggles.enabledToggleCount = 1; toggles.enabledToggles = &off; dd.nextInChain = &toggles; }
-    if (g_variant == 2) { toggles.enabledToggleCount = 1; toggles.enabledToggles = &off; dd.nextInChain = &toggles; }
     dd.SetUncapturedErrorCallback(
         [](const wgpu::Device&, wgpu::ErrorType type, wgpu::StringView msg) {
             Log("ERROR de Dawn (" + std::to_string(static_cast<int>(type)) + "): " + ToStd(msg));
@@ -177,7 +164,7 @@ bool InitGfx(Gfx& g, void* coreWindow, uint32_t width, uint32_t height) {
 
     // 6) Pipeline (aquí es donde se prueba el compilador de shaders en la consola)
     wgpu::ShaderSourceWGSL wgsl{};
-    wgsl.code = wgpu::StringView{g_variant == 3 ? kShaderSimple : kShader};
+    wgsl.code = wgpu::StringView{kShader};
     wgpu::ShaderModuleDescriptor smd{};
     smd.nextInChain = &wgsl;
     wgpu::ShaderModule module = g.device.CreateShaderModule(&smd);
@@ -243,6 +230,73 @@ void DrawFrame(Gfx& g) {
     g.instance.ProcessEvents();
 }
 
+// --- D3D12 puro, sin Dawn: ¿el driver aguanta un pipeline mínimo compilado con FXC? ---
+const char* kHlsl = R"(
+float4 vs(uint i : SV_VertexID) : SV_Position {
+    float2 p = i == 0 ? float2(0.0, 0.6) : (i == 1 ? float2(-0.6, -0.6) : float2(0.6, -0.6));
+    return float4(p, 0.0, 1.0);
+}
+float4 ps() : SV_Target { return float4(1.0, 0.0, 0.0, 1.0); }
+)";
+
+bool Check(const char* what, HRESULT hr) {
+    char code[16];
+    std::snprintf(code, sizeof(code), "0x%08X", static_cast<unsigned>(hr));
+    Log(std::string(SUCCEEDED(hr) ? "OK: " : "FAIL: ") + what + " " + code);
+    return SUCCEEDED(hr);
+}
+
+bool RunRawTest(const char* vsProfile, const char* psProfile) {
+    com_ptr<ID3D12Device> device;
+    if (!Check("D3D12CreateDevice", D3D12CreateDevice(nullptr, D3D_FEATURE_LEVEL_11_0,
+            __uuidof(ID3D12Device), device.put_void()))) return false;
+
+    com_ptr<ID3DBlob> vs, ps, rsBlob, err;
+    if (!Check("compilar VS", D3DCompile(kHlsl, std::strlen(kHlsl), nullptr, nullptr, nullptr,
+            "vs", vsProfile, 0, 0, vs.put(), err.put()))) return false;
+    err = nullptr;
+    if (!Check("compilar PS", D3DCompile(kHlsl, std::strlen(kHlsl), nullptr, nullptr, nullptr,
+            "ps", psProfile, 0, 0, ps.put(), err.put()))) return false;
+    err = nullptr;
+
+    D3D12_ROOT_SIGNATURE_DESC rsd{};
+    if (!Check("serializar root signature", D3D12SerializeRootSignature(&rsd,
+            D3D_ROOT_SIGNATURE_VERSION_1, rsBlob.put(), err.put()))) return false;
+    com_ptr<ID3D12RootSignature> rs;
+    if (!Check("CreateRootSignature", device->CreateRootSignature(0, rsBlob->GetBufferPointer(),
+            rsBlob->GetBufferSize(), __uuidof(ID3D12RootSignature), rs.put_void()))) return false;
+
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC pd{};
+    pd.pRootSignature = rs.get();
+    pd.VS = {vs->GetBufferPointer(), vs->GetBufferSize()};
+    pd.PS = {ps->GetBufferPointer(), ps->GetBufferSize()};
+    pd.BlendState.RenderTarget[0] = {FALSE, FALSE,
+        D3D12_BLEND_ONE, D3D12_BLEND_ZERO, D3D12_BLEND_OP_ADD,
+        D3D12_BLEND_ONE, D3D12_BLEND_ZERO, D3D12_BLEND_OP_ADD,
+        D3D12_LOGIC_OP_NOOP, D3D12_COLOR_WRITE_ENABLE_ALL};
+    pd.SampleMask = UINT_MAX;
+    pd.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+    pd.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+    pd.RasterizerState.DepthClipEnable = TRUE;
+    pd.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_ALWAYS;
+    pd.DepthStencilState.FrontFace = {D3D12_STENCIL_OP_KEEP, D3D12_STENCIL_OP_KEEP,
+        D3D12_STENCIL_OP_KEEP, D3D12_COMPARISON_FUNC_ALWAYS};
+    pd.DepthStencilState.BackFace = pd.DepthStencilState.FrontFace;
+    pd.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+    pd.NumRenderTargets = 1;
+    pd.RTVFormats[0] = DXGI_FORMAT_B8G8R8A8_UNORM;
+    pd.SampleDesc.Count = 1;
+    com_ptr<ID3D12PipelineState> pso;
+    if (!Check("CreateGraphicsPipelineState", device->CreateGraphicsPipelineState(&pd,
+            __uuidof(ID3D12PipelineState), pso.put_void()))) return false;
+    if (!Check("estado tras el pipeline", device->GetDeviceRemovedReason())) return false;
+
+    // Dawn puede pedir el blob en caché del pipeline; se prueba por separado.
+    com_ptr<ID3DBlob> cached;
+    Check("GetCachedBlob", pso->GetCachedBlob(cached.put()));
+    return Check("estado tras GetCachedBlob", device->GetDeviceRemovedReason());
+}
+
 struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     CoreWindow m_window{nullptr};
     Gfx m_gfx;
@@ -280,7 +334,14 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
         uint32_t w = static_cast<uint32_t>(b.Width), h = static_cast<uint32_t>(b.Height);
         Log("CoreWindow Bounds: " + std::to_string(w) + "x" + std::to_string(h));
         try {
-            m_ready = InitGfx(m_gfx, get_abi(m_window), w, h);
+            if (g_variant == 0) {
+                m_ready = InitGfx(m_gfx, get_abi(m_window), w, h);
+            } else {
+                // Sin Dawn no se dibuja nada (pantalla negra); el resultado queda en el log.
+                const bool ok = g_variant == 1 ? RunRawTest("vs_5_0", "ps_5_0") : RunRawTest("vs_5_1", "ps_5_1");
+                Log("RESULTADO variante " + std::to_string(g_variant) + " (" + kVariantName[g_variant] + "): " +
+                    (ok ? "OK" : "FALLA"));
+            }
         } catch (std::exception const& e) {
             Log(std::string("EXCEPCION en InitGfx: ") + e.what());
         } catch (...) {
