@@ -8,7 +8,7 @@ cmake_policy(SET CMP0091 NEW)
 
 project(DawnTriangleUWP LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)  # las cabeceras de Dawn (webgpu_cpp.h) exigen C++20
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # UWP no admite el CRT estático (MSB8024): se usa el dinámico por defecto (/MD)
