@@ -11,8 +11,8 @@ project(DawnTriangleUWP LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# CRT estático: evita depender del paquete Microsoft.VCLibs en la consola.
-set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
+# UWP no admite el CRT estático (MSB8024): se usa el dinámico por defecto (/MD)
+# y el paquete depende de Microsoft.VCLibs.140.00 (ver AppxManifest.xml).
 
 if(NOT DAWN_SOURCE_DIR)
   message(FATAL_ERROR "Falta -DDAWN_SOURCE_DIR=<ruta a Dawn>")
@@ -36,7 +36,7 @@ add_subdirectory(${DAWN_SOURCE_DIR} dawn EXCLUDE_FROM_ALL)
 
 # --- Cabeceras de C++/WinRT que trae el Windows SDK ---
 file(GLOB _cppwinrt_dirs
-  "$ENV{ProgramFiles\(x86\)}/Windows Kits/10/Include/${CMAKE_SYSTEM_VERSION}/cppwinrt"
+  "$ENV{ProgramFiles\(x86\)}/Windows Kits/10/Include/${CMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION}/cppwinrt"
   "$ENV{ProgramFiles\(x86\)}/Windows Kits/10/Include/*/cppwinrt")
 list(GET _cppwinrt_dirs 0 CPPWINRT_INCLUDE_DIR)
 message(STATUS "C++/WinRT: ${CPPWINRT_INCLUDE_DIR}")
