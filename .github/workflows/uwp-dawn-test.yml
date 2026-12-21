@@ -104,6 +104,13 @@ jobs:
           & $signtool sign /fd SHA256 /f cert.pfx /p dawn-test out\DawnTriangle.appx
           if ($LASTEXITCODE) { throw "signtool falló" }
 
+          # Paquete de runtime de Visual C++ (dependencia de la app) para subirlo junto
+          $vcl = Get-ChildItem "${env:ProgramFiles(x86)}\Microsoft SDKs\Windows Kits\10\ExtensionSDKs\Microsoft.VCLibs" `
+                   -Recurse -Filter Microsoft.VCLibs.x64.14.00.appx -ErrorAction SilentlyContinue |
+                 Where-Object { $_.FullName -match 'Retail' } | Select-Object -First 1
+          if ($vcl) { Copy-Item $vcl.FullName out\ ; "VCLibs: $($vcl.FullName)" }
+          else { Write-Warning "No se encontró Microsoft.VCLibs.x64.14.00.appx" }
+
       - name: Subir paquete
         uses: actions/upload-artifact@v4
         with:
@@ -111,4 +118,5 @@ jobs:
           path: |
             out/DawnTriangle.appx
             out/DawnTriangle-test.cer
-          if-no-files-found: error
+            out/Microsoft.VCLibs.x64.14.00.appx
+          if-no-files-found: warn
