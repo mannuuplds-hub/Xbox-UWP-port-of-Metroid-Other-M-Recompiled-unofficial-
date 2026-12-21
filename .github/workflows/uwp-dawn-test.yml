@@ -43,8 +43,8 @@ jobs:
         shell: pwsh
         run: |
           cmake -S uwp-tests/dawn-triangle -B build -G "Visual Studio 17 2022" -A x64 `
-            -DCMAKE_SYSTEM_NAME=WindowsStore `
-            -DCMAKE_SYSTEM_VERSION=10.0 `
+            "-DCMAKE_SYSTEM_NAME=WindowsStore" `
+            "-DCMAKE_SYSTEM_VERSION=10.0" `
             "-DCMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION=$env:SDK_VER" `
             "-DDAWN_SOURCE_DIR=$env:GITHUB_WORKSPACE/dawn-src"
 
