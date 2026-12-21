@@ -26,6 +26,12 @@ namespace {
 
 std::ofstream g_log;
 
+// Cada arranque de la app prueba una variante (el número se guarda en LocalState\variant.txt).
+int g_variant = 0;
+bool g_lost = false;
+const char* kVariantName[] = {"normal", "d3d_skip_shader_optimizations", "disable_robustness", "shader sin arreglo"};
+constexpr int kVariants = 4;
+
 void Log(const std::string& line) {
     if (g_log.is_open()) {
         g_log << line << std::endl;
@@ -40,6 +46,18 @@ const char* kShader = R"(
 @vertex fn vs(@builtin(vertex_index) i : u32) -> @builtin(position) vec4f {
     var p = array<vec2f, 3>(vec2f(0.0, 0.6), vec2f(-0.6, -0.6), vec2f(0.6, -0.6));
     return vec4f(p[i], 0.0, 1.0);
+}
+@fragment fn fs() -> @location(0) vec4f {
+    return vec4f(1.0, 0.0, 0.0, 1.0);
+}
+)";
+
+// Mismo triángulo, sin indexar un arreglo con vertex_index.
+const char* kShaderSimple = R"(
+@vertex fn vs(@builtin(vertex_index) i : u32) -> @builtin(position) vec4f {
+    let x = select(select(-0.6, 0.6, i == 2u), 0.0, i == 0u);
+    let y = select(-0.6, 0.6, i == 0u);
+    return vec4f(x, y, 0.0, 1.0);
 }
 @fragment fn fs() -> @location(0) vec4f {
     return vec4f(1.0, 0.0, 0.0, 1.0);
@@ -109,12 +127,17 @@ bool InitGfx(Gfx& g, void* coreWindow, uint32_t width, uint32_t height) {
 
     // 4) Dispositivo
     wgpu::DeviceDescriptor dd{};
+    const char* off = kVariantName[g_variant];  // en las variantes 1 y 2 el nombre es el toggle
+    wgpu::DawnTogglesDescriptor toggles{};
+    if (g_variant == 1) { toggles.enabledToggleCount = 1; toggles.enabledToggles = &off; dd.nextInChain = &toggles; }
+    if (g_variant == 2) { toggles.enabledToggleCount = 1; toggles.enabledToggles = &off; dd.nextInChain = &toggles; }
     dd.SetUncapturedErrorCallback(
         [](const wgpu::Device&, wgpu::ErrorType type, wgpu::StringView msg) {
             Log("ERROR de Dawn (" + std::to_string(static_cast<int>(type)) + "): " + ToStd(msg));
         });
     dd.SetDeviceLostCallback(wgpu::CallbackMode::AllowSpontaneous,
         [](const wgpu::Device&, wgpu::DeviceLostReason reason, wgpu::StringView msg) {
+            g_lost = true;
             Log("DEVICE LOST (" + std::to_string(static_cast<int>(reason)) + "): " + ToStd(msg));
         });
     g.instance.WaitAny(
@@ -154,7 +177,7 @@ bool InitGfx(Gfx& g, void* coreWindow, uint32_t width, uint32_t height) {
 
     // 6) Pipeline (aquí es donde se prueba el compilador de shaders en la consola)
     wgpu::ShaderSourceWGSL wgsl{};
-    wgsl.code = wgpu::StringView{kShader};
+    wgsl.code = wgpu::StringView{g_variant == 3 ? kShaderSimple : kShader};
     wgpu::ShaderModuleDescriptor smd{};
     smd.nextInChain = &wgsl;
     wgpu::ShaderModule module = g.device.CreateShaderModule(&smd);
@@ -174,6 +197,8 @@ bool InitGfx(Gfx& g, void* coreWindow, uint32_t width, uint32_t height) {
     g.pipelineOk = static_cast<bool>(g.pipeline);
     Log(g.pipelineOk ? "OK: pipeline creado (shader compilado)" : "FAIL: pipeline no se pudo crear");
     Probe(g, "tras crear el pipeline");
+    Log("RESULTADO variante " + std::to_string(g_variant) + " (" + kVariantName[g_variant] + "): " +
+        (g_lost ? "FALLA" : "OK"));
     return true;  // con fondo verde ya sabemos que lo básico funciona
 }
 
@@ -229,9 +254,16 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView> {
     void Initialize(CoreApplicationView const&) {
         try {
             auto folder = Windows::Storage::ApplicationData::Current().LocalFolder().Path();
-            g_log.open(to_string(folder) + "\\dawn-test.log", std::ios::trunc);
+            const std::string dir = to_string(folder);
+            {
+                std::ifstream in(dir + "\\variant.txt");
+                if (!(in >> g_variant) || g_variant < 0 || g_variant >= kVariants) g_variant = 0;
+            }
+            std::ofstream(dir + "\\variant.txt", std::ios::trunc) << (g_variant + 1) % kVariants;
+            // La variante 0 empieza el log de cero; las demás se agregan al final.
+            g_log.open(dir + "\\dawn-test.log", g_variant == 0 ? std::ios::trunc : std::ios::app);
         } catch (...) {}
-        Log("== Prueba Dawn UWP: inicio ==");
+        Log("== Prueba Dawn UWP: variante " + std::to_string(g_variant) + " (" + kVariantName[g_variant] + ") ==");
     }
 
     void SetWindow(CoreWindow const& w) {
