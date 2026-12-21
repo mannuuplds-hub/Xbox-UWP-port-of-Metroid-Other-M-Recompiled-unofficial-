@@ -57,6 +57,17 @@ struct Gfx {
     bool pipelineOk = false;
 };
 
+// Sonda: crear un buffer chico obliga a Dawn a llamar a D3D12. Si la GPU ya murió,
+// el DEVICE LOST sale en el log antes del "sonda:" de ese punto.
+void Probe(Gfx& g, const char* where) {
+    wgpu::BufferDescriptor bd{};
+    bd.size = 256;
+    bd.usage = wgpu::BufferUsage::Vertex | wgpu::BufferUsage::CopyDst;
+    wgpu::Buffer buffer = g.device.CreateBuffer(&bd);
+    g.instance.ProcessEvents();
+    Log(std::string("sonda: ") + where);
+}
+
 bool InitGfx(Gfx& g, void* coreWindow, uint32_t width, uint32_t height) {
     // 1) Instancia (con TimedWaitAny para poder esperar callbacks de forma síncrona)
     wgpu::InstanceDescriptor id{};
@@ -98,13 +109,6 @@ bool InitGfx(Gfx& g, void* coreWindow, uint32_t width, uint32_t height) {
 
     // 4) Dispositivo
     wgpu::DeviceDescriptor dd{};
-    // Experimento: sin los render passes nativos de D3D12, a ver si el driver deja de caerse.
-    static const char* kDisabled[] = {"use_d3d12_render_pass"};
-    wgpu::DawnTogglesDescriptor toggles{};
-    toggles.disabledToggleCount = 1;
-    toggles.disabledToggles = kDisabled;
-    dd.nextInChain = &toggles;
-    Log("Toggle apagado: use_d3d12_render_pass");
     dd.SetUncapturedErrorCallback(
         [](const wgpu::Device&, wgpu::ErrorType type, wgpu::StringView msg) {
             Log("ERROR de Dawn (" + std::to_string(static_cast<int>(type)) + "): " + ToStd(msg));
@@ -126,6 +130,7 @@ bool InitGfx(Gfx& g, void* coreWindow, uint32_t width, uint32_t height) {
     if (!g.device) return false;
     g.queue = g.device.GetQueue();
     Log("OK: dispositivo D3D12 creado");
+    Probe(g, "tras crear el dispositivo");
 
     // 5) Configurar la superficie
     wgpu::SurfaceCapabilities caps{};
@@ -145,6 +150,7 @@ bool InitGfx(Gfx& g, void* coreWindow, uint32_t width, uint32_t height) {
         " presentMode=" + std::to_string(static_cast<int>(sc.presentMode)));
     g.surface.Configure(&sc);
     Log("OK: superficie configurada " + std::to_string(width) + "x" + std::to_string(height));
+    Probe(g, "tras configurar la superficie");
 
     // 6) Pipeline (aquí es donde se prueba el compilador de shaders en la consola)
     wgpu::ShaderSourceWGSL wgsl{};
@@ -167,6 +173,7 @@ bool InitGfx(Gfx& g, void* coreWindow, uint32_t width, uint32_t height) {
     g.pipeline = g.device.CreateRenderPipeline(&rp);
     g.pipelineOk = static_cast<bool>(g.pipeline);
     Log(g.pipelineOk ? "OK: pipeline creado (shader compilado)" : "FAIL: pipeline no se pudo crear");
+    Probe(g, "tras crear el pipeline");
     return true;  // con fondo verde ya sabemos que lo básico funciona
 }
 
@@ -183,6 +190,7 @@ void DrawFrame(Gfx& g) {
         return;
     }
     Step("textura obtenida");
+    if (first) Probe(g, "tras obtener la textura");
     wgpu::RenderPassColorAttachment ca{};
     ca.view = st.texture.CreateView();
     Step("vista creada");
