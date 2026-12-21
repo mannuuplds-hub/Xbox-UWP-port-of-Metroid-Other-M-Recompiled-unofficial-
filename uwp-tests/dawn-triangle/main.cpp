@@ -98,6 +98,13 @@ bool InitGfx(Gfx& g, void* coreWindow, uint32_t width, uint32_t height) {
 
     // 4) Dispositivo
     wgpu::DeviceDescriptor dd{};
+    // Experimento: sin los render passes nativos de D3D12, a ver si el driver deja de caerse.
+    static const char* kDisabled[] = {"use_d3d12_render_pass"};
+    wgpu::DawnTogglesDescriptor toggles{};
+    toggles.disabledToggleCount = 1;
+    toggles.disabledToggles = kDisabled;
+    dd.nextInChain = &toggles;
+    Log("Toggle apagado: use_d3d12_render_pass");
     dd.SetUncapturedErrorCallback(
         [](const wgpu::Device&, wgpu::ErrorType type, wgpu::StringView msg) {
             Log("ERROR de Dawn (" + std::to_string(static_cast<int>(type)) + "): " + ToStd(msg));
@@ -134,6 +141,8 @@ bool InitGfx(Gfx& g, void* coreWindow, uint32_t width, uint32_t height) {
     sc.width = width;
     sc.height = height;
     sc.presentMode = caps.presentModes[0];
+    Log("Configurando superficie: formato=" + std::to_string(static_cast<int>(sc.format)) +
+        " presentMode=" + std::to_string(static_cast<int>(sc.presentMode)));
     g.surface.Configure(&sc);
     Log("OK: superficie configurada " + std::to_string(width) + "x" + std::to_string(height));
 
@@ -162,6 +171,9 @@ bool InitGfx(Gfx& g, void* coreWindow, uint32_t width, uint32_t height) {
 }
 
 void DrawFrame(Gfx& g) {
+    static bool first = true;  // los pasos solo se registran en el primer cuadro
+    auto Step = [](const char* s) { if (first) Log(std::string("cuadro 1: ") + s); };
+    Step("pidiendo textura");
     wgpu::SurfaceTexture st{};
     g.surface.GetCurrentTexture(&st);
     if (st.status != wgpu::SurfaceGetCurrentTextureStatus::SuccessOptimal &&
@@ -170,8 +182,10 @@ void DrawFrame(Gfx& g) {
         if (!logged) { Log("WARN: GetCurrentTexture status=" + std::to_string(static_cast<int>(st.status))); logged = true; }
         return;
     }
+    Step("textura obtenida");
     wgpu::RenderPassColorAttachment ca{};
     ca.view = st.texture.CreateView();
+    Step("vista creada");
     ca.loadOp = wgpu::LoadOp::Clear;
     ca.storeOp = wgpu::StoreOp::Store;
     ca.clearValue = {0.0, 0.25, 0.0, 1.0};  // verde oscuro
@@ -187,8 +201,12 @@ void DrawFrame(Gfx& g) {
     }
     pass.End();
     wgpu::CommandBuffer cmd = enc.Finish();
+    Step("comandos grabados");
     g.queue.Submit(1, &cmd);
+    Step("comandos enviados");
     g.surface.Present();
+    Step("Present hecho");
+    first = false;
     g.instance.ProcessEvents();
 }
 
