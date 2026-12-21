@@ -11,8 +11,8 @@ project(DawnTriangleUWP LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# CRT estático: evita depender del paquete Microsoft.VCLibs en la consola.
-set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
+# UWP no admite el CRT estático (MSB8024): se usa el dinámico por defecto (/MD)
+# y el paquete depende de Microsoft.VCLibs.140.00 (ver AppxManifest.xml).
 
 if(NOT DAWN_SOURCE_DIR)
   message(FATAL_ERROR "Falta -DDAWN_SOURCE_DIR=<ruta a Dawn>")
@@ -31,6 +31,10 @@ set(DAWN_ENABLE_VULKAN      OFF CACHE BOOL "" FORCE)
 set(TINT_BUILD_TESTS        OFF CACHE BOOL "" FORCE)
 set(TINT_BUILD_CMD_TOOLS    OFF CACHE BOOL "" FORCE)
 set(DAWN_BUILD_MONOLITHIC_LIBRARY "STATIC" CACHE STRING "" FORCE)
+
+# En UWP MSVC trata funciones "inseguras" (p. ej. localtime en Dawn) como error C4996.
+add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
+add_compile_options(/sdl-)
 
 add_subdirectory(${DAWN_SOURCE_DIR} dawn EXCLUDE_FROM_ALL)
 
