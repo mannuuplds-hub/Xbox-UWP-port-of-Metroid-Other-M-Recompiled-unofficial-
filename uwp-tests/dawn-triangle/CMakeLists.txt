@@ -52,4 +52,4 @@ target_include_directories(DawnTriangle PRIVATE "${CPPWINRT_INCLUDE_DIR}")
 target_compile_definitions(DawnTriangle PRIVATE
   WIN32_LEAN_AND_MEAN NOMINMAX _UNICODE UNICODE)
 target_compile_options(DawnTriangle PRIVATE /EHsc /permissive-)
-target_link_libraries(DawnTriangle PRIVATE dawn::webgpu_dawn WindowsApp.lib)
+target_link_libraries(DawnTriangle PRIVATE dawn::webgpu_dawn WindowsApp.lib d3d12.lib d3dcompiler.lib)
