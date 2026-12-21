@@ -39,10 +39,12 @@ add_compile_options(/sdl-)
 add_subdirectory(${DAWN_SOURCE_DIR} dawn EXCLUDE_FROM_ALL)
 
 # --- Cabeceras de C++/WinRT que trae el Windows SDK ---
-file(GLOB _cppwinrt_dirs
-  "$ENV{ProgramFiles\(x86\)}/Windows Kits/10/Include/${CMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION}/cppwinrt"
-  "$ENV{ProgramFiles\(x86\)}/Windows Kits/10/Include/*/cppwinrt")
-list(GET _cppwinrt_dirs 0 CPPWINRT_INCLUDE_DIR)
+# Solo las del SDK elegido: con un comodín (*) se tomaba la primera en orden, o sea la versión más vieja.
+set(CPPWINRT_INCLUDE_DIR
+  "$ENV{ProgramFiles\(x86\)}/Windows Kits/10/Include/${CMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION}/cppwinrt")
+if(NOT EXISTS "${CPPWINRT_INCLUDE_DIR}/winrt/base.h")
+  message(FATAL_ERROR "No hay C++/WinRT en ${CPPWINRT_INCLUDE_DIR}")
+endif()
 message(STATUS "C++/WinRT: ${CPPWINRT_INCLUDE_DIR}")
 
 add_executable(DawnTriangle WIN32 main.cpp)
