@@ -39,6 +39,18 @@ jobs:
           git -C dawn-src checkout FETCH_HEAD
           git -C dawn-src log -1 --format="Dawn en %H (%cd)"
 
+      - name: Parche Dawn para Xbox (GetCachedBlob tumba el driver)
+        shell: pwsh
+        run: |
+          foreach ($f in 'RenderPipelineD3D12.cpp','ComputePipelineD3D12.cpp') {
+            $p = "dawn-src/src/dawn/native/d3d12/$f"
+            $t = Get-Content $p -Raw
+            if ($t -notmatch 'if \(!cacheHit\) \{') { throw "No encontré el bloque en $f (¿cambió el commit de Dawn?)" }
+            $t = $t -replace 'if \(!cacheHit\) \{', 'if (!cacheHit && false /* Xbox UWP */) {'
+            Set-Content $p $t -NoNewline
+            "Parchado: $f"
+          }
+
       - name: Configurar (UWP / WindowsStore, x64)
         shell: pwsh
         run: |
