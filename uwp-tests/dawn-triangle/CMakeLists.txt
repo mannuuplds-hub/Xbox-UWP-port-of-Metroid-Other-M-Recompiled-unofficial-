@@ -32,6 +32,10 @@ set(TINT_BUILD_TESTS        OFF CACHE BOOL "" FORCE)
 set(TINT_BUILD_CMD_TOOLS    OFF CACHE BOOL "" FORCE)
 set(DAWN_BUILD_MONOLITHIC_LIBRARY "STATIC" CACHE STRING "" FORCE)
 
+# En UWP MSVC trata funciones "inseguras" (p. ej. localtime en Dawn) como error C4996.
+add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
+add_compile_options(/sdl-)
+
 add_subdirectory(${DAWN_SOURCE_DIR} dawn EXCLUDE_FROM_ALL)
 
 # --- Cabeceras de C++/WinRT que trae el Windows SDK ---
