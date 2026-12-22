@@ -141,7 +141,9 @@ jobs:
             $md += "- ``$file``: " + $(if ($ok) { 'compila' } else { 'FALLA' })
             if (-not $ok) {
               $md += '```'
-              $md += ($out \vert{} Select-Object -First 25)$md += '```'
+              $linesOut = @($out)
+              $limit = [Math]::Min(25,$linesOut.Count)
+              for ($i = 0; $i -lt $limit; $i++) { $md +=$linesOut[$i] }$md += '```'
             }
           }
 
