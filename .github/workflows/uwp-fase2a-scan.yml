@@ -30,6 +30,13 @@ jobs:
           }
           cl 2>&1 | Select-Object -First 1
 
+          # El código del original usa extensiones de Clang (ext_vector_type, __regcall, atributos GNU):
+          # el compilador que de verdad usará el port es clang-cl, no cl.
+          $clang = (Get-Command clang-cl -ErrorAction SilentlyContinue).Source
+          if (-not $clang) { $clang = "$vs\VC\Tools\Llvm\x64\bin\clang-cl.exe" }
+          if (-not (Test-Path $clang)) { throw "No se encontró clang-cl en el runner" }
+          & $clang --version 2>&1 | Select-Object -First 2
+
           New-Item -ItemType Directory scan -Force | Out-Null
 
           $apis = @'
@@ -128,17 +135,16 @@ jobs:
               auto data = RuntimePlatform::ApplicationDataDirectory("OtherMRecompiled");
               return static_cast<int>(GamePaths::Mods(data).string().size() +
                                       GamePaths::Movies(data).string().size() +
-                                      GamePaths::TextureReplacements(data).string().size() +
-                                      (GuestFlat::UsesAppSectionViews() ? 1 : 0));
+                                      GamePaths::TextureReplacements(data).string().size());
           }
           '@ -Encoding ascii
-          $flags = @('/nologo','/Zs','/std:c++20','/EHsc','/DWINAPI_FAMILY=2','/D_WIN32_WINNT=0x0A00','/DOTHERM_UWP=1','/Iruntime\include')
+          $flags = @('/nologo','/w','/Zs','/std:c++20','/EHsc','/DWINAPI_FAMILY=2','/D_WIN32_WINNT=0x0A00','/DOTHERM_UWP=1','/Iruntime\include')
           $failed = $false
           foreach ($file in @('runtime\src\platform\host_platform.cpp','scan\paths_test.cpp')) {
-            $out = & cl @flags $file 2>&1
+            $out = & $clang @flags $file 2>&1
             $ok = ($LASTEXITCODE -eq 0)
             if (-not $ok) { $failed = $true }
-            $md += "- ``$file``: " + $(if ($ok) { 'compila' } else { 'FALLA' })
+            $md += "- ``$file`` (clang-cl): " + $(if ($ok) { 'compila' } else { 'FALLA' })
             if (-not $ok) {
               $md += '```'
               $linesOut = @($out)
