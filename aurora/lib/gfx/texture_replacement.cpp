@@ -764,7 +764,10 @@ void build_index() noexcept {
 
   auto cachePath = fs_path_from_string(g_config.cachePath);
 
-  s_replacementRoot = userPath / "texture_replacements";
+  // With assetsPath (UWP) the packs are <assetsPath>/textures and the mods <assetsPath>/mods.
+  const bool hasAssetsPath = g_config.assetsPath != nullptr && g_config.assetsPath[0] != '\0';
+  const auto assetsPath = hasAssetsPath ? fs_path_from_string(g_config.assetsPath) : userPath;
+  s_replacementRoot = hasAssetsPath ? assetsPath / "textures" : userPath / "texture_replacements";
   s_dumpRoot = cachePath / "texture_dumps";
 
   if (!ensure_directory(s_replacementRoot)) {
@@ -780,7 +783,7 @@ void build_index() noexcept {
   // it wins over mods; among mods the alphabetically later one wins, like their disc file overrides.
   std::vector<std::filesystem::path> roots{s_replacementRoot};
   std::vector<std::filesystem::path> mods;
-  for (const auto& entry : std::filesystem::directory_iterator(userPath / "mods", ec)) {
+  for (const auto& entry : std::filesystem::directory_iterator(assetsPath / "mods", ec)) {
     if (entry.is_directory(ec) && !std::filesystem::exists(entry.path() / "disabled", ec) &&
         std::filesystem::is_directory(entry.path() / "textures", ec)) {
       mods.push_back(entry.path() / "textures");
