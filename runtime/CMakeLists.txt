@@ -52,6 +52,11 @@ if(NOT CMAKE_BUILD_TYPE STREQUAL "Release")
 endif()
 
 option(OTHERM_BUILD_PRODUCTS "Build the game (the translated product targets)" ON)
+# UWP (Xbox Dev Mode): paths, folders and calls that UWP does not allow take their OTHERM_UWP branch.
+option(OTHERM_UWP "Build for UWP (Xbox Dev Mode)" OFF)
+if(OTHERM_UWP)
+  add_compile_definitions(OTHERM_UWP=1)
+endif()
 option(OTHERM_BUILD_PSQ_TESTS "Build focused PSQ ISA tests" OFF)
 
 # Preprocessor definitions that belong to this project's own code (the runtime,
