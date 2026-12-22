@@ -18,6 +18,11 @@ std::optional<std::filesystem::path> ExecutableDirectory() noexcept;
 // It does not create the directory, leaving that policy to the caller.
 std::filesystem::path ApplicationDataDirectory(std::string_view applicationName);
 
+// UWP (Xbox Dev Mode): the user's "Other M" folder on external storage, holding Disc/DATA, mods/, textures/
+// and movies/. The UWP shell names it in OTHERM_EXTERNAL_ROOT once the player has granted access.
+// Empty on every other platform, and on UWP until the folder is known.
+std::optional<std::filesystem::path> ExternalGameRoot();
+
 // The root for per-run diagnostics. Keeping this here ensures log placement
 // follows the same host convention as configuration and other user data.
 std::filesystem::path LogDirectory(std::string_view applicationName);
