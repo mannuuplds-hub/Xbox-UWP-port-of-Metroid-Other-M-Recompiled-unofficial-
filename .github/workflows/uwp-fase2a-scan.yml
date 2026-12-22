@@ -139,7 +139,10 @@ jobs:
             $ok = ($LASTEXITCODE -eq 0)
             if (-not $ok) { $failed = $true }
             $md += "- ``$file``: " + $(if ($ok) { 'compila' } else { 'FALLA' })
-            if (-not $ok) { $md += '```'; $md += ($out \vert{} Select-Object -First 25);$md += '```' }
+            if (-not $ok) {
+              $md += '```'
+              $md += ($out \vert{} Select-Object -First 25)$md += '```'
+            }
           }
 
           $md | Set-Content scan\resumen.md -Encoding utf8
