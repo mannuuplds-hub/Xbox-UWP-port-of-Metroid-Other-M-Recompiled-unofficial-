@@ -138,6 +138,9 @@ typedef struct {
   // Frontend-owned presentation: no SDL window, swapchain, ImGui or pacing worker.
   // Use aurora/external.h to consume complete frames on the existing Dawn device.
   bool externalPresentation;
+  // UWP (Xbox Dev Mode): the folder holding the player's own texture packs (textures/) and mods (mods/), on external
+  // storage. NULL keeps <userPath>/texture_replacements and <userPath>/mods, as on every other platform.
+  const char* assetsPath;
 } AuroraConfig;
 
 typedef enum {
