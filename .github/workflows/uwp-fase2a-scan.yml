@@ -1,8 +1,5 @@
 name: UWP Fase 2a - escaneo de APIs y rutas
 
-# No usa ni sube archivos del juego. Dos comprobaciones rapidas (unos 3 minutos):
-#  1) Que llamadas de Win32 admite el SDK de UWP (WINAPI_FAMILY_APP) y cuales no.
-#  2) Que las piezas nuevas del parche de rutas (host_platform.cpp y game_paths.h) compilan con OTHERM_UWP.
 on:
   workflow_dispatch:
   push:
@@ -11,6 +8,9 @@ on:
       - ".github/workflows/uwp-fase2a-scan.yml"
       - "runtime/include/platform/**"
       - "runtime/src/platform/**"
+      - "runtime/include/fiber_manager.h"
+      - "runtime/include/guest_flat_memory.h"
+      - "runtime/CMakeLists.txt"
 
 jobs:
   scan:
@@ -24,7 +24,6 @@ jobs:
         run: |
           $ErrorActionPreference = 'Continue'
 
-          # Entorno del compilador de Visual Studio (cl.exe)
           $vs = "C:\Program Files\Microsoft Visual Studio\2022\Enterprise"
           cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" && set" | ForEach-Object {
             if ($_ -match '^(.*?)=(.*)$') { Set-Item -Path "env:$($Matches[1])" -Value $Matches[2] }
@@ -33,7 +32,6 @@ jobs:
 
           New-Item -ItemType Directory scan -Force | Out-Null
 
-          # cabecera|funcion  (las que usa el codigo del original y sus reemplazos para UWP)
           $apis = @'
           windows.h|LoadLibraryW
           windows.h|LoadLibraryExW
@@ -120,16 +118,18 @@ jobs:
           $md += ""
           $md += "No disponibles en UWP (ok en escritorio): " + $(if ($blocked) { ($blocked.Api -join ', ') } else { 'ninguna' })
 
-          # Comprobacion 2: las piezas nuevas del parche, con las banderas de UWP
           $md += ""
-          $md += "## Capa de rutas (OTHERM_UWP)"
+          $md += "## Capa de rutas y headers UWP (OTHERM_UWP)"
           Set-Content scan\paths_test.cpp @'
           #include "platform/game_paths.h"
+          #include "guest_flat_memory.h"
+          #include "fiber_manager.h"
           int main() {
               auto data = RuntimePlatform::ApplicationDataDirectory("OtherMRecompiled");
               return static_cast<int>(GamePaths::Mods(data).string().size() +
                                       GamePaths::Movies(data).string().size() +
-                                      GamePaths::TextureReplacements(data).string().size());
+                                      GamePaths::TextureReplacements(data).string().size() +
+                                      (GuestFlat::UsesAppSectionViews() ? 1 : 0));
           }
           '@ -Encoding ascii
           $flags = @('/nologo','/Zs','/std:c++20','/EHsc','/DWINAPI_FAMILY=2','/D_WIN32_WINNT=0x0A00','/DOTHERM_UWP=1','/Iruntime\include')
@@ -139,7 +139,7 @@ jobs:
             $ok = ($LASTEXITCODE -eq 0)
             if (-not $ok) { $failed = $true }
             $md += "- ``$file``: " + $(if ($ok) { 'compila' } else { 'FALLA' })
-            if (-not $ok) { $md += '```'; $md += ($out | Select-Object -First 25); $md += '```' }
+            if (-not $ok) { $md += '```'; $md += ($out \vert{} Select-Object -First 25);$md += '```' }
           }
 
           $md | Set-Content scan\resumen.md -Encoding utf8
