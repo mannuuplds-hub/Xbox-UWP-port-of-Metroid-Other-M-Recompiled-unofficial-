@@ -14,7 +14,9 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
-#include <shlobj.h>
+#if !defined(OTHERM_UWP)
+#include <shlobj.h>  // not available to UWP apps
+#endif
 #else
 #include <unistd.h>
 #endif
@@ -67,7 +69,13 @@ std::optional<std::filesystem::path> ExecutableDirectory() noexcept {
 }
 
 std::filesystem::path ApplicationDataDirectory(std::string_view applicationName) {
-#if defined(_WIN32)
+#if defined(OTHERM_UWP)
+    // The app's LocalState folder (saves, settings, logs). The UWP shell names it before the game starts.
+    (void)applicationName;
+    if (const char* directory = std::getenv("OTHERM_DATA_DIR"); directory && *directory) {
+        return std::filesystem::path(directory);
+    }
+#elif defined(_WIN32)
     PWSTR rawPath = nullptr;
     if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_CREATE, nullptr, &rawPath)) && rawPath) {
         const std::filesystem::path directory = std::filesystem::path(rawPath) / applicationName;
@@ -90,6 +98,15 @@ std::filesystem::path ApplicationDataDirectory(std::string_view applicationName)
     }
 #endif
     return std::filesystem::current_path() / applicationName;
+}
+
+std::optional<std::filesystem::path> ExternalGameRoot() {
+#if defined(OTHERM_UWP)
+    if (const char* directory = std::getenv("OTHERM_EXTERNAL_ROOT"); directory && *directory) {
+        return std::filesystem::path(directory);
+    }
+#endif
+    return std::nullopt;
 }
 
 std::filesystem::path LogDirectory(std::string_view applicationName) {
