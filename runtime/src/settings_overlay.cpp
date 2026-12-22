@@ -9,6 +9,7 @@ extern "C" uint8_t* aurora_load_png_rgba(const char* path, uint32_t* width, uint
 #include "settings_overlay.h"
 
 #include "achievements.h"
+#include "platform/game_paths.h"
 #include "gyro_aim.h"
 #include "audio_backend.h"
 #include "aurora_events.h"
@@ -2390,7 +2391,7 @@ std::vector<OptRow> OptionsRows(int tab) {
             }, help});
         }
         // Each folder in texture_replacements is a pack; a file named "disabled" in it switches it off.
-        const std::filesystem::path packs = RuntimeConfigFile::ApplicationDataDirectory() / "texture_replacements";
+        const std::filesystem::path packs = GamePaths::TextureReplacements(RuntimeConfigFile::ApplicationDataDirectory());
         std::vector<std::filesystem::path> folders;
         std::error_code ec;
         for (const auto& entry : std::filesystem::directory_iterator(packs, ec))

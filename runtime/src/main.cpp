@@ -92,6 +92,7 @@
 #include "fiber_manager.h"
 #include "hle_stubs.h"
 #include "runtime_config.h"
+#include "platform/game_paths.h"
 #include "runtime_log.h"
 #include "save_sync.h"
 #include "platform/host_platform.h"
@@ -1869,6 +1870,11 @@ int RuntimeMain(int argc, char** argv) {
         const std::string auroraUserPath = RuntimeConfigFile::PathToUtf8(applicationDataDirectory);
         const std::string auroraCachePath = RuntimeConfigFile::PathToUtf8(rendererCacheDirectory);
         auroraConfig.userPath = auroraUserPath.c_str();
+#if defined(OTHERM_UWP)
+        // Textures and mods come from the "Other M" folder on external storage (platform/game_paths.h).
+        const std::string auroraAssetsPath = RuntimeConfigFile::PathToUtf8(GamePaths::Root(applicationDataDirectory));
+        auroraConfig.assetsPath = auroraAssetsPath.c_str();
+#endif
         auroraConfig.cachePath = auroraCachePath.c_str();
         // initial_pipeline_cache.db (the game's pipelines, merged into the user's cache at startup)
         // sits beside the executable, or in the app's unpacked runtime folder on Android.

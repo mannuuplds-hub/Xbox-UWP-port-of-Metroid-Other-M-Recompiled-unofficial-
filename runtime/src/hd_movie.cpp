@@ -5,6 +5,7 @@
 #include "hle_stubs.h"
 #include "memory.h"
 #include "mod_install.h"
+#include "platform/game_paths.h"
 #include "runtime_config.h"
 #include "runtime_log.h"
 
@@ -679,7 +680,7 @@ void SetEnabled(bool enabled) {
     if (!enabled) StopAll();  // a movie playing now goes back to the game's own picture
 }
 
-fs::path Folder() { return RuntimeConfigFile::ApplicationDataDirectory() / "movies"; }
+fs::path Folder() { return GamePaths::Movies(RuntimeConfigFile::ApplicationDataDirectory()); }
 
 Copies InstalledCopies() {
     static std::mutex mutex;

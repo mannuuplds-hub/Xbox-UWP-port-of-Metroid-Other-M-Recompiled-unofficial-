@@ -1,6 +1,7 @@
 #include "game_folder.h"
 
 #include "runtime_config.h"
+#include "platform/host_platform.h"
 #include "runtime_log.h"
 #include "rvz_image.h"
 #if defined(__ANDROID__)
@@ -466,7 +467,11 @@ std::string Problem(const fs::path& root) {
 }
 
 fs::path GameRoot() {
-#if defined(__ANDROID__) || defined(__APPLE__)
+#if defined(OTHERM_UWP)
+    // UWP (Xbox Dev Mode): the "Other M" folder on external storage holds Disc/DATA; saves stay in LocalState.
+    if (const auto external = RuntimePlatform::ExternalGameRoot()) return *external;
+    return RuntimeConfigFile::ApplicationDataDirectory();
+#elif defined(__ANDROID__) || defined(__APPLE__)
     // The app data folder, where its saves and settings are too: on Android the app's own folder on shared storage
     // (Android/data/<app>/files); on macOS ~/Library/Application Support/OtherMRecompiled, not the .app, which can
     // run from a read-only copy (App Translocation) and which an update replaces whole.

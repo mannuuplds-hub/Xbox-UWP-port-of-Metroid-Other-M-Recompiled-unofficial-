@@ -1,6 +1,7 @@
 #include "mod_install.h"
 
 #include "hle/storage/riivolution.h"
+#include "platform/game_paths.h"
 #include "runtime_config.h"
 #include "runtime_log.h"
 
@@ -214,7 +215,7 @@ void InstallZip(const fs::path& zip) {
 }
 } // namespace
 
-fs::path Folder() { return RuntimeConfigFile::ApplicationDataDirectory() / "mods"; }
+fs::path Folder() { return GamePaths::Mods(RuntimeConfigFile::ApplicationDataDirectory()); }
 
 bool ExtractZip(const fs::path& zip, const fs::path& dest, std::string& error,
                 const std::function<void(uint64_t done, uint64_t total)>& progress) {
