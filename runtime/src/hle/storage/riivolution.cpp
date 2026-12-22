@@ -11,6 +11,7 @@
 #include "hle/runtime_parse_helpers.h"
 #include "memory.h"
 #include "nand_path.h"
+#include "platform/game_paths.h"
 #include "recomp_mod_loader.h"
 #include "runtime_config.h"
 #include "runtime_log.h"
@@ -231,13 +232,13 @@ std::vector<RuntimeRiivolution::Overlay> RiivoDiscoverRoots() {
     // descending); a file named "disabled" inside the mod folder turns it off (Options > Mods).
     std::vector<fs::path> mods;
     std::error_code ec;
-    for (const auto& entry : fs::directory_iterator(RuntimeConfigFile::ApplicationDataDirectory() / "mods", ec)) {
+    for (const auto& entry : fs::directory_iterator(GamePaths::Mods(RuntimeConfigFile::ApplicationDataDirectory()), ec)) {
         if (entry.is_directory(ec) && !fs::exists(entry.path() / "disabled", ec) &&
             fs::is_directory(entry.path() / "files", ec)) {
             mods.push_back(entry.path());
         }
     }
-    for (const auto& entry : fs::directory_iterator(RuntimeConfigFile::ApplicationDataDirectory() / "mods", ec)) {
+    for (const auto& entry : fs::directory_iterator(GamePaths::Mods(RuntimeConfigFile::ApplicationDataDirectory()), ec)) {
         if (entry.is_directory(ec) && !fs::exists(entry.path() / "disabled", ec) &&
             !fs::is_directory(entry.path() / "files", ec) && RiivoIsPack(entry.path())) {
             mods.push_back(entry.path());  // a Riivolution pack: its XML (or Redux's own layout) says what it replaces
