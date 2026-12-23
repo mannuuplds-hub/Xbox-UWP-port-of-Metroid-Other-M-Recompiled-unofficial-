@@ -1,0 +1,124 @@
+name: UWP Fase 2d - Dawn para UWP
+
+# Compila Dawn para UWP (con el parche de GetCachedBlob), lo instala como paquete y
+# comprueba que las librerias de aurora compilen contra el. No usa archivos del juego.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [uwp]
+    paths:
+      - ".github/workflows/uwp-dawn-package.yml"
+
+env:
+  # google/dawn de la version v20260603.191052, la que fija aurora (segun encounter/dawn-build)
+  DAWN_COMMIT: 13abc3bc8ea2d3c2050f9e77a12d012108ceee24
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Recuperar Dawn ya compilado
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: dawn-uwp
+          key: dawn-uwp-${{ env.DAWN_COMMIT }}-v1
+
+      - name: Bajar y parchar Dawn
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          git init dawn-src
+          git -C dawn-src remote add origin https://github.com/google/dawn.git
+          git -C dawn-src fetch --depth 1 origin $env:DAWN_COMMIT
+          git -C dawn-src checkout FETCH_HEAD
+          foreach ($f in 'RenderPipelineD3D12.cpp','ComputePipelineD3D12.cpp') {
+            $p = "dawn-src/src/dawn/native/d3d12/$f"
+            $t = Get-Content $p -Raw
+            if ($t -notmatch 'if \(!cacheHit\) \{') { throw "No se encontro el bloque en $f" }
+            $t = $t -replace 'if \(!cacheHit\) \{', 'if (!cacheHit && false /* Xbox UWP */) {'
+            Set-Content $p $t -NoNewline
+            "Parchado: $f"
+          }
+
+      - name: Compilar e instalar Dawn (UWP x64)
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          cmake -S dawn-src -B dawn-build -G "Visual Studio 17 2022" -A x64 `
+            "-DCMAKE_SYSTEM_NAME=WindowsStore" "-DCMAKE_SYSTEM_VERSION=10.0" `
+            "-DCMAKE_CXX_FLAGS=/DWIN32 /D_WINDOWS /EHsc /D_CRT_SECURE_NO_WARNINGS /sdl-" `
+            "-DDAWN_FETCH_DEPENDENCIES=ON" "-DDAWN_ENABLE_INSTALL=ON" `
+            "-DDAWN_BUILD_MONOLITHIC_LIBRARY=STATIC" `
+            "-DDAWN_BUILD_SAMPLES=OFF" "-DDAWN_BUILD_TESTS=OFF" "-DDAWN_BUILD_BENCHMARKS=OFF" `
+            "-DDAWN_BUILD_PROTOBUF=OFF" "-DDAWN_USE_GLFW=OFF" `
+            "-DDAWN_ENABLE_D3D12=ON" "-DDAWN_ENABLE_D3D11=OFF" `
+            "-DDAWN_ENABLE_VULKAN=OFF" "-DDAWN_ENABLE_NULL=ON" `
+            "-DTINT_BUILD_TESTS=OFF" "-DTINT_BUILD_CMD_TOOLS=OFF"
+          if ($LASTEXITCODE) { throw "Fallo al configurar Dawn" }
+          cmake --build dawn-build --config Release -- /m /v:m
+          if ($LASTEXITCODE) { throw "Fallo al compilar Dawn" }
+          cmake --install dawn-build --config Release --prefix dawn-uwp
+          if ($LASTEXITCODE) { throw "Fallo al instalar Dawn" }
+
+      - name: Guardar Dawn en cache
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: dawn-uwp
+          key: dawn-uwp-${{ env.DAWN_COMMIT }}-v1
+
+      - name: Subir Dawn UWP
+        uses: actions/upload-artifact@v4
+        with:
+          name: dawn-uwp-x64
+          path: dawn-uwp
+          if-no-files-found: error
+
+      - name: Compilar aurora contra el Dawn UWP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $vs = "C:\Program Files\Microsoft Visual Studio\2022\Enterprise"
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" && set" | ForEach-Object {
+            if ($_ -match '^(.*?)=(.*)$') { Set-Item -Path "env:$($Matches[1])" -Value $Matches[2] }
+          }
+          $clang = "$vs\VC\Tools\Llvm\x64\bin\clang-cl.exe".Replace('\', '/')
+          $dawn = "$env:GITHUB_WORKSPACE/dawn-uwp".Replace('\', '/')
+          New-Item -ItemType Directory out -Force | Out-Null
+
+          cmake -S runtime -B build -G Ninja `
+            "-DCMAKE_BUILD_TYPE=Release" `
+            "-DCMAKE_C_COMPILER=$clang" "-DCMAKE_CXX_COMPILER=$clang" `
+            "-DCMAKE_CXX_FLAGS=/DWIN32 /D_WINDOWS /EHsc /FIcstdint /DMKW_CRYPTOPP_ALLOW_CLANG_MSVC_ABI" `
+            "-DOTHERM_UWP=ON" "-DOTHERM_BUILD_PRODUCTS=OFF" `
+            "-DAURORA_DAWN_PROVIDER=system" "-DCMAKE_PREFIX_PATH=$dawn" `
+            "-DAURORA_SDL3_PROVIDER=package" "-DAURORA_SDL3_LINKAGE=shared" `
+            "-DAURORA_SDL3_PACKAGE_URL=https://github.com/XboxEmulationHub/SDL3-UWP/releases/download/release-uwp-3.4.22-1/SDL-UWP.zip" `
+            2>&1 | Tee-Object out\configurar.log
+          $configure = $LASTEXITCODE
+
+          $build = -1
+          if ($configure -eq 0) {
+            cmake --build build --target aurora_core aurora_gx aurora_pad aurora_si aurora_mtx aurora_vi -- -k 0 2>&1 |
+              Tee-Object out\compilar.log
+            $build = $LASTEXITCODE
+          }
+
+          $md = @("## Dawn UWP + aurora", "")
+          $md += "Configurar: $(if ($configure -eq 0) { 'ok' } else { 'FALLA' })"
+          $md += "Compilar: $(if ($build -eq 0) { 'ok' } elseif ($build -eq -1) { 'no se llego' } else { 'FALLA' })"
+          $md | Add-Content $env:GITHUB_STEP_SUMMARY
+          if ($build -ne 0) { exit 1 }
+
+      - name: Subir informe
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: uwp-dawn-informe
+          path: out
+          if-no-files-found: ignore
