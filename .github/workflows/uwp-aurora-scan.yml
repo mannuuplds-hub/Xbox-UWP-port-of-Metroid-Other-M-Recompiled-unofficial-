@@ -71,7 +71,7 @@ jobs:
                       '/DOTHERM_UWP=1', '/DWINAPI_FAMILY=2', '/D_WIN32_WINNT=0x0A00', '/DNOMINMAX',
                       '/D_CRT_SECURE_NO_WARNINGS', '/DTARGET_PC', '/DAURORA', '/DAURORA_ENABLE_GX',
                       '/DWEBGPU_DAWN', '/DAURORA_CACHE_USE_ZSTD', '/DDAWN_ENABLE_BACKEND_D3D12',
-                      '/DIMGUI_IMPL_WEBGPU_BACKEND_DAWN', '/DIMGUI_USER_CONFIG=\"aurora/imgui_config.h\"')
+                      '/DIMGUI_IMPL_WEBGPU_BACKEND_DAWN', '/DIMGUI_USER_CONFIG="aurora/imgui_config.h"')
           foreach ($i in $incs) { $common += "/I$i" }
 
           # La lista de fuentes sale de los .cmake de aurora, para no escribirla a mano.
