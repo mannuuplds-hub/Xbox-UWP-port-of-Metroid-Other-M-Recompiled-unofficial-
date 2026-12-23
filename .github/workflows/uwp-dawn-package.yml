@@ -32,12 +32,14 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
-          git init dawn-src
-          git -C dawn-src remote add origin https://github.com/google/dawn.git
-          git -C dawn-src fetch --depth 1 origin $env:DAWN_COMMIT
-          git -C dawn-src checkout FETCH_HEAD
+          # Rutas cortas: en la carpeta del repo se pasa el limite de 260 caracteres y falla la firma
+          git config --global core.longpaths true
+          git init D:/d/src
+          git -C D:/d/src remote add origin https://github.com/google/dawn.git
+          git -C D:/d/src fetch --depth 1 origin $env:DAWN_COMMIT
+          git -C D:/d/src checkout FETCH_HEAD
           foreach ($f in 'RenderPipelineD3D12.cpp','ComputePipelineD3D12.cpp') {
-            $p = "dawn-src/src/dawn/native/d3d12/$f"
+            $p = "D:/d/src/src/dawn/native/d3d12/$f"
             $t = Get-Content $p -Raw
             if ($t -notmatch 'if \(!cacheHit\) \{') { throw "No se encontro el bloque en $f" }
             $t = $t -replace 'if \(!cacheHit\) \{', 'if (!cacheHit && false /* Xbox UWP */) {'
@@ -49,7 +51,7 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
-          cmake -S dawn-src -B dawn-build -G "Visual Studio 17 2022" -A x64 `
+          cmake -S D:/d/src -B D:/d/b -G "Visual Studio 17 2022" -A x64 `
             "-DCMAKE_SYSTEM_NAME=WindowsStore" "-DCMAKE_SYSTEM_VERSION=10.0" `
             "-DCMAKE_CXX_FLAGS=/DWIN32 /D_WINDOWS /EHsc /D_CRT_SECURE_NO_WARNINGS /sdl-" `
             "-DDAWN_FETCH_DEPENDENCIES=ON" "-DDAWN_ENABLE_INSTALL=ON" `
@@ -60,9 +62,9 @@ jobs:
             "-DDAWN_ENABLE_VULKAN=OFF" "-DDAWN_ENABLE_NULL=ON" `
             "-DTINT_BUILD_TESTS=OFF" "-DTINT_BUILD_CMD_TOOLS=OFF"
           if ($LASTEXITCODE) { throw "Fallo al configurar Dawn" }
-          cmake --build dawn-build --config Release -- /m /v:m
+          cmake --build D:/d/b --config Release -- /m /v:m
           if ($LASTEXITCODE) { throw "Fallo al compilar Dawn" }
-          cmake --install dawn-build --config Release --prefix dawn-uwp
+          cmake --install D:/d/b --config Release --prefix "$env:GITHUB_WORKSPACE/dawn-uwp"
           if ($LASTEXITCODE) { throw "Fallo al instalar Dawn" }
 
       - name: Guardar Dawn en cache
