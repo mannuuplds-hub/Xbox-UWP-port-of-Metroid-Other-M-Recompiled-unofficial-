@@ -21,6 +21,8 @@ if(OTHERM_UWP)
   # clang-cl: Crypto++ needs this permission, and some sources expect <cstdint> to be included already.
   add_compile_definitions(MKW_CRYPTOPP_ALLOW_CLANG_MSVC_ABI)
   add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/FIcstdint>")
+  # Crypto++ tests WINAPI_FAMILY_PARTITION without including the header that defines it.
+  add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:/FIwinapifamily.h>")
   # SDL3 dropped UWP upstream: use the prebuilt UWP fork.
   set(AURORA_SDL3_PROVIDER package CACHE STRING "How to provide SDL3")
   set(AURORA_SDL3_LINKAGE shared CACHE STRING "SDL3 linkage")
@@ -238,6 +240,25 @@ set(SDL_TEST OFF CACHE BOOL "" FORCE)
 set(CMAKE_DISABLE_PRECOMPILE_HEADERS ON)
 add_subdirectory(${OTHERM_AURORA_DIR} ${CMAKE_BINARY_DIR}/aurora-build EXCLUDE_FROM_ALL)
 set(CMAKE_DISABLE_PRECOMPILE_HEADERS OFF)
+
+# Third-party libraries that assume the desktop API set.
+if(OTHERM_UWP)
+    if(TARGET sqlite3)
+        target_compile_definitions(sqlite3 PRIVATE SQLITE_OS_WINRT=1)
+    endif()
+    if(TARGET TracyClient)
+        # GetUserFullName() is unguarded and the app headers hide the NameDisplay enumerator.
+        target_compile_definitions(TracyClient PRIVATE "NameDisplay=((EXTENDED_NAME_FORMAT)3)")
+    endif()
+    if(TARGET freetype)
+        # Use the portable stdio ftsystem.c instead of the Win32 one (CreateFileA, file mappings).
+        get_target_property(_otherm_ft_sources freetype SOURCES)
+        get_target_property(_otherm_ft_dir freetype SOURCE_DIR)
+        list(FILTER _otherm_ft_sources EXCLUDE REGEX "ftsystem\\.c$")
+        list(APPEND _otherm_ft_sources "${_otherm_ft_dir}/src/base/ftsystem.c")
+        set_target_properties(freetype PROPERTIES SOURCES "${_otherm_ft_sources}")
+    endif()
+endif()
 
 set(AURORA_TARGETS aurora_core aurora_gx aurora_pad aurora_si aurora_mtx aurora_vi)
 foreach(t ${AURORA_TARGETS})
