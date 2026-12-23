@@ -3965,7 +3965,7 @@ void PostTestEvents() {
         // "dc": a device interface arrival as Windows announces one, sent to SDL's hidden device windows (its joystick
         // thread's and HIDAPI's), so a test can start the controller re-scan a real device change starts.
         if (press.what == "dc") {
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(OTHERM_UWP)
             static const wchar_t kPath[] = L"\\\\?\\HID#VID_0000&PID_0000#test#{4d1e55b2-f16f-11cf-88cb-001111000030}";
             alignas(DEV_BROADCAST_DEVICEINTERFACE_W) unsigned char buffer[sizeof(DEV_BROADCAST_DEVICEINTERFACE_W) + sizeof(kPath)] = {};
             auto* arrival = reinterpret_cast<DEV_BROADCAST_DEVICEINTERFACE_W*>(buffer);

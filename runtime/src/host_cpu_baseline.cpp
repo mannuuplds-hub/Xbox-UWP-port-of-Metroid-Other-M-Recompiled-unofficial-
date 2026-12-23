@@ -192,8 +192,10 @@ void WriteStdErrEarly(const char* text) {
     WriteStdErrEarly("\n");
 
 #if defined(_WIN32)
+#if !defined(OTHERM_UWP)
     ::MessageBoxA(nullptr, message.data, "Other M Recompiled - Unsupported Processor",
                   MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TASKMODAL);
+#endif
     // Leave through the OS rather than exit(): the C++ dynamic initializers
     // have not run yet, so there is no constructed program state to unwind and
     // the teardown path itself lives in AVX2 translation units.

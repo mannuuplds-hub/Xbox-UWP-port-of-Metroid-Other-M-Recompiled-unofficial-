@@ -214,7 +214,7 @@ struct DisplayLock {
 };
 DisplayLock g_displayLock;  // under g_viMutex
 
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(OTHERM_UWP)
 // The game window's own monitor, timed by DXGI WaitForVBlank on a helper thread: its real vblank times and period.
 // DWM's timing is one clock for every display (wrong for a 240 Hz screen next to a 60 Hz one), and without a
 // phase the frames land wherever the clock started, sometimes right on a vblank edge, where they slip back and forth.
@@ -291,7 +291,7 @@ void RefreshDisplayLockLocked(Clock::time_point now) {
         return;
     }
     d.lastQuery = now;
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(OTHERM_UWP)
     using GetTimingFn = HRESULT(WINAPI*)(HWND, DWM_TIMING_INFO*);
     static const GetTimingFn getTiming = [] {
         HMODULE dwm = ::LoadLibraryW(L"dwmapi.dll");

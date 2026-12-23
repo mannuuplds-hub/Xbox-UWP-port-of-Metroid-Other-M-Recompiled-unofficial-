@@ -65,7 +65,8 @@ struct SslSession {
     bool loggedHandshakeFail = false;
     int32_t lastLoggedReadError = 0;
     int32_t lastLoggedWriteError = 0;
-#ifdef _WIN32
+#if defined(OTHERM_UWP)
+#elif defined(_WIN32)
     bool haveCred = false;
     bool haveContext = false;
     CredHandle cred{};
@@ -209,7 +210,13 @@ static bool IsSslIdValid(int id) {
     return id >= 0 && id < kMaxSslSessions && g_sslSessions[id].active;
 }
 
-#ifdef _WIN32
+#if defined(OTHERM_UWP)
+// Xbox: sin TLS. Metroid: Other M no tiene juego en línea.
+static void ClearSslSession(SslSession& ssl) { ssl = {}; }
+static int32_t SslHandshakeImpl(SslSession&) { return SSL_ERR_FAILED; }
+static int32_t SslWrite(SslSession&, const uint8_t*, uint32_t) { return SSL_ERR_FAILED; }
+static int32_t SslRead(SslSession&, uint8_t*, uint32_t) { return SSL_ERR_FAILED; }
+#elif defined(_WIN32)
 static bool IsSecuritySuccess(SECURITY_STATUS status) {
     return status == SEC_E_OK || status == SEC_I_CONTINUE_NEEDED || status == SEC_I_INCOMPLETE_CREDENTIALS;
 }

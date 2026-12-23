@@ -150,7 +150,9 @@ int __cdecl WindowsCrtReportHook(int reportType, char* message, int* returnValue
 }
 
 void ConfigureWindowsFatalDialogBehavior() {
+#if !defined(OTHERM_UWP)
     ::SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
+#endif
     _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
     _CrtSetReportMode(_CRT_WARN, _CRTDBG_MODE_FILE);
     _CrtSetReportFile(_CRT_WARN, _CRTDBG_FILE_STDERR);
@@ -224,17 +226,21 @@ class WindowsTimerResolutionGuard {
 public:
     WindowsTimerResolutionGuard() {
         RaiseWindowsProcessPriority();
+#if !defined(OTHERM_UWP)
         const MMRESULT result = ::timeBeginPeriod(1);
         if (result == TIMERR_NOERROR) {
             armed_ = true;
         } else {
             RT_LOG(RT_TAG_RUNTIME) << "timeBeginPeriod(1) failed: " << result << std::endl;
         }
+#endif
     }
 
     ~WindowsTimerResolutionGuard() {
         if (armed_) {
+#if !defined(OTHERM_UWP)
             ::timeEndPeriod(1);
+#endif
         }
     }
 
@@ -552,7 +558,7 @@ bool InstallTranscriptPipe(int& outReadFd, int& outWriteFd, int targetFd) {
     return true;
 }
 
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(OTHERM_UWP)
 void AttachParentConsoleForDiagnostics() {
     // GUI-subsystem products get no console and no bound stdout/stderr unless a parent already
     // redirected them (pipe/file: leave alone) or has a console to attach to (bind only the
@@ -1085,7 +1091,7 @@ void ShowRuntimeFatalPopup(std::string_view category, std::string_view details) 
             }
         }
         message.append("\n\nThe full diagnostic is in the log, in UserData\\Logs beside the program.");
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(OTHERM_UWP)
         ::MessageBoxA(nullptr, message.c_str(), "Other M Recompiled - Fatal Error",
                       MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TASKMODAL);
 #else
@@ -1584,7 +1590,7 @@ bool LauncherWanted(int argc, char** argv, bool gameReady) {
 // which can't hold every character of a player's folder names (an accented or non-Latin user name), so --game would
 // name another file; the wide command line has them all.
 std::vector<std::string> Utf8Arguments(int argc, char** argv) {
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(OTHERM_UWP)
     int count = 0;
     if (LPWSTR* wide = ::CommandLineToArgvW(::GetCommandLineW(), &count); wide != nullptr) {
         std::vector<std::string> out;

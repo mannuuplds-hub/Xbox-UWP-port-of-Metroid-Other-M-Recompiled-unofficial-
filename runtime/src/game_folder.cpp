@@ -190,7 +190,13 @@ std::string NoDolphinToolText() {
 // Runs `exe` with `args` (UTF-8) and no window; `output` gets what it writes (stdout and stderr). Its exit code, or
 // -1 when it could not start.
 int RunTool(const fs::path& exe, const std::vector<std::string>& args, std::string& output) {
-#if defined(_WIN32)
+#if defined(OTHERM_UWP)
+    // Xbox: no se pueden lanzar otros programas (DolphinTool).
+    (void)exe;
+    (void)args;
+    (void)output;
+    return -1;
+#elif defined(_WIN32)
     std::wstring command = L"\"" + exe.wstring() + L"\"";
     for (const std::string& arg : args) command += L" \"" + RuntimeConfigFile::PathFromUtf8(arg).wstring() + L"\"";
     SECURITY_ATTRIBUTES inherit{sizeof(inherit), nullptr, TRUE};

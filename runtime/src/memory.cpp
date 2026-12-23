@@ -387,7 +387,7 @@ Region& ResolveRegion(uint32_t address, size_t length) {
             }
         }
     }
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(OTHERM_UWP)
     void* frames[32]{};
     const USHORT captured = CaptureStackBackTrace(0, static_cast<DWORD>(std::size(frames)), frames, nullptr);
     const auto imageBase = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
