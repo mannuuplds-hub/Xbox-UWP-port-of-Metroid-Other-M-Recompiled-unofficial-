@@ -435,8 +435,13 @@ bool readFile(const std::string& path, std::string& out) {
 #ifdef _WIN32
     // shared for writing and deleting: a game that saves by renaming a new file over this one
     // while it is being read must not fail (the read is checked and retried instead)
+#if defined(OTHERM_UWP)
+    const HANDLE h = ::CreateFile2(wide(path).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        OPEN_EXISTING, nullptr);
+#else
     const HANDLE h = CreateFileW(wide(path).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                                  nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+#endif
     if (h == INVALID_HANDLE_VALUE) return false;
     char buf[65536];
     bool ok = true;

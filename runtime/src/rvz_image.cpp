@@ -62,8 +62,13 @@ class File {
 public:
     explicit File(const Source& source) {
 #if defined(_WIN32)
+#if defined(OTHERM_UWP)
+        m_handle = ::CreateFile2(source.path.wstring().c_str(), GENERIC_READ, FILE_SHARE_READ,
+            OPEN_EXISTING, nullptr);
+#else
         m_handle = CreateFileW(source.path.wstring().c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
                                FILE_ATTRIBUTE_NORMAL, nullptr);
+#endif
 #else
         if (source.fd >= 0) {
             m_fd = source.fd;

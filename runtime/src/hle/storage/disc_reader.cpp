@@ -77,8 +77,13 @@ class OpenFile {
 public:
     explicit OpenFile(const fs::path& path) : m_path(path) {
 #if defined(_WIN32)
+#if defined(OTHERM_UWP)
+        m_handle = ::CreateFile2(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            OPEN_EXISTING, nullptr);
+#else
         m_handle = ::CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
                                  OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+#endif
         LARGE_INTEGER size{};
         if (m_handle != INVALID_HANDLE_VALUE && ::GetFileSizeEx(m_handle, &size)) {
             m_size = static_cast<uint64_t>(size.QuadPart);

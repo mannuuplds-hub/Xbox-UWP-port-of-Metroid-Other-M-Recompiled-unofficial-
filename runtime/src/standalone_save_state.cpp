@@ -107,8 +107,13 @@ std::filesystem::path StatePath() {
 template <typename Bytes>
 bool ReadWholeFile(const std::filesystem::path& path, Bytes& out) {
 #if defined(_WIN32)
+#if defined(OTHERM_UWP)
+    const HANDLE file = ::CreateFile2(path.c_str(), GENERIC_READ, FILE_SHARE_READ,
+        OPEN_EXISTING, nullptr);
+#else
     const HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
                                     FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+#endif
     if (file == INVALID_HANDLE_VALUE) return false;
     LARGE_INTEGER size{};
     bool ok = GetFileSizeEx(file, &size) && size.QuadPart >= 0;
