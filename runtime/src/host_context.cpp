@@ -8,6 +8,14 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#if defined(OTHERM_UWP)
+#include "uwp_api.h"
+#define ConvertThreadToFiber OthermUwp::ThreadToFiber
+#define ConvertFiberToThread OthermUwp::FiberToThread
+#define CreateFiber OthermUwp::NewFiber
+#define DeleteFiber OthermUwp::RemoveFiber
+#define SwitchToFiber OthermUwp::SwitchFiber
+#endif
 #elif (defined(__APPLE__) || defined(__ANDROID__)) && defined(__aarch64__)
 #include <sys/mman.h>
 #include <unistd.h>

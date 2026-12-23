@@ -35,6 +35,14 @@
 #include <unistd.h>
 #endif
 
+#if defined(OTHERM_UWP)
+#include "uwp_api.h"
+#define AddVectoredExceptionHandler OthermUwp::AddVectoredHandler
+#define CreateFileMappingW OthermUwp::CreateMapping
+#define MapViewOfFile OthermUwp::MapView
+#define VirtualProtect OthermUwp::Protect
+#endif
+
 namespace GuestFlat {
 #if !defined(OTHERM_GUEST_FLAT_FIXED_PAGE_SIZE)
 bool g_requiresCheckedAccess = false;
@@ -215,7 +223,9 @@ bool ProtectRange(uint8_t* address, uint64_t size, ProtectionFlags protection) {
 void ResolvePlacementApi() {
     if (g_virtualAlloc2 != nullptr && g_mapViewOfFile3 != nullptr) return;
     HMODULE kernelBase = GetModuleHandleW(L"kernelbase.dll");
+#if !defined(OTHERM_UWP)
     if (kernelBase == nullptr) kernelBase = LoadLibraryW(L"kernelbase.dll");
+#endif
     if (kernelBase != nullptr) {
         g_virtualAlloc2 =
             reinterpret_cast<VirtualAlloc2Fn>(GetProcAddress(kernelBase, "VirtualAlloc2"));
