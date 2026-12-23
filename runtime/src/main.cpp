@@ -116,6 +116,8 @@ void OthermBloomApply();  // hle/otherm_bloom.cpp: Options > Display > Bloom's c
 void OthermLanguageApply();  // hle/otherm_language.cpp: the language taps, before the game loads its fonts
 bool OthermLanguageSelfCheck();
 
+#include "uwp_api.h"
+
 namespace {
 
 // Defined below, beside the fatal-log machinery.
@@ -792,7 +794,7 @@ void ShutdownProcessTranscript() {
 // exactly the same frames, including the TranslatedFunctionRegistry fallback for
 // addresses DbgHelp cannot name.
 std::string FormatHostStackTrace(unsigned framesToSkip) {
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(OTHERM_UWP)
     static std::atomic_bool s_symbolsReady{false};
     HANDLE process = GetCurrentProcess();
     if (!s_symbolsReady.load(std::memory_order_acquire)) {
@@ -1447,7 +1449,11 @@ LONG ReportFatalSehAndExit(EXCEPTION_POINTERS* info) {
 
 void InstallSehLogger() {
     if (!g_vectoredSehHandle) {
+#if defined(OTHERM_UWP)
+        g_vectoredSehHandle = OthermUwp::AddVectoredHandler(1, SehLogger);
+#else
         g_vectoredSehHandle = AddVectoredExceptionHandler(1, SehLogger);
+#endif
         SetUnhandledExceptionFilter(UnhandledSehFilter);
     }
 }
