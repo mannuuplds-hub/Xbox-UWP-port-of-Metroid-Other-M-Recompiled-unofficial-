@@ -8,7 +8,7 @@
 #include <unordered_map>
 #include <vector>
 
-#if defined(_WIN32) && !defined(OTHERM_UWP)
+#if defined(_WIN32)
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -78,7 +78,7 @@ public:
                              void* user);
 
 private:
-#if defined(_WIN32) && !defined(OTHERM_UWP)
+#if defined(_WIN32)
     static void __stdcall FiberProc(void* param);
 #else
     static void FiberProc(void* param);
