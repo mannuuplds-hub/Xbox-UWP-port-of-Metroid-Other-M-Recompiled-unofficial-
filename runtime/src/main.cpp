@@ -528,7 +528,21 @@ void CloseFileDescriptor(int fd) {
 #endif
 
 bool InstallTranscriptPipe(int& outReadFd, int& outWriteFd, int targetFd) {
-#if defined(_WIN32)
+#if defined(OTHERM_UWP)
+    // UWP no tiene _pipe: la tubería se crea con Win32 y se envuelve en descriptores del CRT.
+    int pipeFds[2]{-1, -1};
+    HANDLE readEnd = nullptr, writeEnd = nullptr;
+    if (!::CreatePipe(&readEnd, &writeEnd, nullptr, 8192)) {
+        return false;
+    }
+    pipeFds[0] = ::_open_osfhandle(reinterpret_cast<intptr_t>(readEnd), _O_RDONLY | _O_BINARY);
+    pipeFds[1] = ::_open_osfhandle(reinterpret_cast<intptr_t>(writeEnd), _O_BINARY);
+    if (pipeFds[0] < 0 || pipeFds[1] < 0) {
+        if (pipeFds[0] >= 0) _close(pipeFds[0]); else ::CloseHandle(readEnd);
+        if (pipeFds[1] >= 0) _close(pipeFds[1]); else ::CloseHandle(writeEnd);
+        return false;
+    }
+#elif defined(_WIN32)
     int pipeFds[2]{-1, -1};
     if (_pipe(pipeFds, 8192, _O_BINARY) != 0) {
         return false;
@@ -584,6 +598,12 @@ void AttachParentConsoleForDiagnostics() {
     }
     std::cout.clear();
     std::cerr.clear();
+}
+#elif defined(OTHERM_UWP)
+void AttachParentConsoleForDiagnostics() {
+    // Sin consola: stdout y stderr necesitan un descriptor válido para que el log pueda redirigirlos.
+    (void)std::freopen("NUL", "w", stdout);
+    (void)std::freopen("NUL", "w", stderr);
 }
 #else
 void AttachParentConsoleForDiagnostics() {}
