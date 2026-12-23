@@ -1,0 +1,77 @@
+name: UWP Fase 2c - compilar librerias
+
+# Configura runtime/CMakeLists.txt con OTHERM_UWP=ON y sin el juego (OTHERM_BUILD_PRODUCTS=OFF),
+# y compila aurora con SDL3-UWP como librerias. No enlaza el juego ni usa archivos del disco.
+# Dawn: se usa el paquete de escritorio de aurora solo para compilar; para enlazar hara falta el de UWP.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [uwp]
+    paths:
+      - ".github/workflows/uwp-build-libs.yml"
+      - "runtime/CMakeLists.txt"
+      - "runtime/cmake/**"
+      - "aurora/**"
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar y compilar
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $vs = "C:\Program Files\Microsoft Visual Studio\2022\Enterprise"
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" && set" | ForEach-Object {
+            if ($_ -match '^(.*?)=(.*)$') { Set-Item -Path "env:$($Matches[1])" -Value $Matches[2] }
+          }
+          $clang = "$vs\VC\Tools\Llvm\x64\bin\clang-cl.exe"
+          if (-not (Test-Path $clang)) { throw "No se encontro clang-cl en el runner" }
+          $clang = $clang.Replace('\', '/')
+          New-Item -ItemType Directory out -Force | Out-Null
+
+          cmake -S runtime -B build -G Ninja `
+            "-DCMAKE_BUILD_TYPE=Release" `
+            "-DCMAKE_C_COMPILER=$clang" "-DCMAKE_CXX_COMPILER=$clang" `
+            "-DCMAKE_CXX_FLAGS=/DWIN32 /D_WINDOWS /EHsc /FIcstdint /DMKW_CRYPTOPP_ALLOW_CLANG_MSVC_ABI" `
+            "-DOTHERM_UWP=ON" "-DOTHERM_BUILD_PRODUCTS=OFF" `
+            "-DAURORA_SDL3_PROVIDER=package" "-DAURORA_SDL3_LINKAGE=shared" `
+            "-DAURORA_SDL3_PACKAGE_URL=https://github.com/XboxEmulationHub/SDL3-UWP/releases/download/release-uwp-3.4.22-1/SDL-UWP.zip" `
+            2>&1 | Tee-Object out\configurar.log
+          $configure = $LASTEXITCODE
+
+          $build = -1
+          if ($configure -eq 0) {
+            cmake --build build --target aurora_core aurora_gx aurora_pad aurora_si aurora_mtx aurora_vi otherm_platform otherm_pugixml otherm_cryptopp otherm_dav1d -- -k 0 2>&1 |
+              Tee-Object out\compilar.log
+            $build = $LASTEXITCODE
+          }
+
+          $md = @("## Fase 2c: librerias con CMake y OTHERM_UWP", "")
+          $md += "Configurar: $(if ($configure -eq 0) { 'ok' } else { 'FALLA' })"
+          $md += "Compilar: $(if ($build -eq 0) { 'ok' } elseif ($build -eq -1) { 'no se llego' } else { 'FALLA' })"
+          $md += ""
+          if ($configure -ne 0) {
+            $md += '```'
+            $md += Get-Content out\configurar.log -Tail 40
+            $md += '```'
+          } elseif ($build -ne 0) {
+            $md += '```'
+            $md += Select-String -Path out\compilar.log -Pattern '^FAILED:|error:|error [A-Z]+\d+|^ninja:' |
+              ForEach-Object { $_.Line.Substring(0, [Math]::Min(300, $_.Line.Length)) } | Select-Object -First 60
+            $md += '```'
+          }
+          $md | Add-Content $env:GITHUB_STEP_SUMMARY
+          $md | Set-Content out\resumen.md -Encoding utf8
+          if ($build -ne 0) { exit 1 }
+
+      - name: Subir informe
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: uwp-librerias-informe
+          path: out
