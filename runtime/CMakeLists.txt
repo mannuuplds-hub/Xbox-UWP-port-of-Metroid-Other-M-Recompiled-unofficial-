@@ -15,6 +15,18 @@ option(OTHERM_BUILD_PRODUCTS "Build the game (the translated product targets)" O
 option(OTHERM_UWP "Build for UWP (Xbox Dev Mode)" OFF)
 if(OTHERM_UWP)
   add_compile_definitions(OTHERM_UWP=1 WINAPI_FAMILY=2 _WIN32_WINNT=0x0A00)
+  if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+  endif()
+  # clang-cl: Crypto++ needs this permission, and some sources expect <cstdint> to be included already.
+  add_compile_definitions(MKW_CRYPTOPP_ALLOW_CLANG_MSVC_ABI)
+  add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/FIcstdint>")
+  # SDL3 dropped UWP upstream: use the prebuilt UWP fork.
+  set(AURORA_SDL3_PROVIDER package CACHE STRING "How to provide SDL3")
+  set(AURORA_SDL3_LINKAGE shared CACHE STRING "SDL3 linkage")
+  set(AURORA_SDL3_PACKAGE_URL
+    "https://github.com/XboxEmulationHub/SDL3-UWP/releases/download/release-uwp-3.4.22-1/SDL-UWP.zip"
+    CACHE STRING "SDL3 package for UWP")
 endif()
 option(OTHERM_BUILD_PSQ_TESTS "Build focused PSQ ISA tests" OFF)
 
