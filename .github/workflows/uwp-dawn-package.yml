@@ -46,6 +46,13 @@ jobs:
             Set-Content $p $t -NoNewline
             "Parchado: $f"
           }
+          # versionhelpers.h no declara IsWindows10OrGreater en UWP; en Xbox siempre es Windows 10 o mas
+          $p = "D:/d/src/src/dawn/native/d3d/PlatformFunctions.cpp"
+          $t = Get-Content $p -Raw
+          if ($t -notmatch [regex]::Escape('if (!IsWindows10OrGreater()) {')) { throw "No se encontro IsWindows10OrGreater" }
+          $t = $t.Replace('if (!IsWindows10OrGreater()) {', 'if (false /* Xbox UWP */) {')
+          Set-Content $p $t -NoNewline
+          "Parchado: PlatformFunctions.cpp"
 
       - name: Compilar e instalar Dawn (UWP x64)
         if: steps.cache.outputs.cache-hit != 'true'
