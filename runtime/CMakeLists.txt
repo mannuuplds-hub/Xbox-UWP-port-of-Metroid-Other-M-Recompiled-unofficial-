@@ -247,8 +247,16 @@ if(OTHERM_UWP)
         target_compile_definitions(sqlite3 PRIVATE SQLITE_OS_WINRT=1)
     endif()
     if(TARGET TracyClient)
-        # GetUserFullName() is unguarded and the app headers hide the NameDisplay enumerator.
-        target_compile_definitions(TracyClient PRIVATE "NameDisplay=((EXTENDED_NAME_FORMAT)3)")
+        # GetUserFullName() calls GetUserNameExA even with TRACY_ENABLE off, and UWP headers lack its types:
+        # remove that line from the downloaded source (the function then returns nullptr).
+        get_target_property(_otherm_tracy_dir TracyClient SOURCE_DIR)
+        set(_otherm_tracy_file "${_otherm_tracy_dir}/public/common/TracySystem.cpp")
+        file(READ "${_otherm_tracy_file}" _otherm_tracy_src)
+        string(REPLACE "if( GetUserNameExA( NameDisplay, buf, &size ) ) return buf;" "(void)buf; (void)size;"
+               _otherm_tracy_new "${_otherm_tracy_src}")
+        if(NOT _otherm_tracy_new STREQUAL _otherm_tracy_src)
+            file(WRITE "${_otherm_tracy_file}" "${_otherm_tracy_new}")
+        endif()
     endif()
     if(TARGET freetype)
         # Use the portable stdio ftsystem.c instead of the Win32 one (CreateFileA, file mappings).
