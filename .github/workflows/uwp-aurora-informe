@@ -1,0 +1,140 @@
+name: UWP Fase 2b - escaneo de aurora
+
+# Pasa por clang-cl (solo sintaxis, sin enlazar) los archivos de aurora que enlaza el runtime
+# (core, gx, pad, si, mtx, vi) y los backends de imgui, como configuraría el build UWP:
+# solo D3D12, sin Vulkan. No usa ni sube archivos del juego.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [uwp]
+    paths:
+      - ".github/workflows/uwp-aurora-scan.yml"
+      - "aurora/**"
+
+jobs:
+  scan:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bajar cabeceras externas
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory deps\dawn -Force | Out-Null
+          $gh = "https://github.com"
+          $urls = @{
+            sdl    = "$gh/XboxEmulationHub/SDL3-UWP/archive/a26646c48035f9829a9395a8b5fc8a048f5274b3.tar.gz"
+            imgui  = "$gh/ocornut/imgui/archive/refs/tags/v1.91.9b-docking.tar.gz"
+            xxhash = "$gh/Cyan4973/xxHash/archive/refs/tags/v0.8.4.tar.gz"
+            fmt    = "$gh/fmtlib/fmt/archive/refs/tags/11.1.4.tar.gz"
+            absl   = "$gh/abseil/abseil-cpp/archive/refs/tags/20240722.0.tar.gz"
+            tracy  = "$gh/wolfpld/tracy/archive/a64b9a20294d59421a2f57aeca3c6383d8c48169.tar.gz"
+            zstd   = "$gh/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz"
+            zlib   = "$gh/madler/zlib/releases/download/v1.3.2/zlib-1.3.2.tar.gz"
+            png    = "$gh/pnggroup/libpng/archive/refs/tags/v1.6.58.tar.gz"
+          }
+          foreach ($k in $urls.Keys) {
+            Invoke-WebRequest -Uri $urls[$k] -OutFile "deps\$k.tgz"
+            tar -xzf "deps\$k.tgz" -C deps
+          }
+          Invoke-WebRequest -Uri "$gh/theofficialgman/dawn-build/releases/download/v20260603.191052/dawn-windows-amd64.tar.gz" -OutFile deps\dawn.tgz
+          tar -xzf deps\dawn.tgz -C deps\dawn
+          Invoke-WebRequest -Uri "https://sqlite.org/2026/sqlite-amalgamation-3510300.zip" -OutFile deps\sqlite.zip
+          Expand-Archive deps\sqlite.zip -DestinationPath deps -Force
+          Copy-Item deps\libpng-1.6.58\scripts\pnglibconf.h.prebuilt deps\libpng-1.6.58\pnglibconf.h
+          Set-Content deps\DXProgrammableCapture.h "#pragma once"
+
+      - name: Compilar cada archivo de aurora con clang-cl
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+
+          $vs = "C:\Program Files\Microsoft Visual Studio\2022\Enterprise"
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" && set" | ForEach-Object {
+            if ($_ -match '^(.*?)=(.*)$') { Set-Item -Path "env:$($Matches[1])" -Value $Matches[2] }
+          }
+          $clang = (Get-Command clang-cl -ErrorAction SilentlyContinue).Source
+          if (-not $clang) { $clang = "$vs\VC\Tools\Llvm\x64\bin\clang-cl.exe" }
+          if (-not (Test-Path $clang)) { throw "No se encontró clang-cl en el runner" }
+          & $clang --version 2>&1 | Select-Object -First 2
+
+          $incs = @('aurora\include', 'aurora\lib', 'deps', 'deps\dawn\include',
+                    'deps\SDL3-UWP-a26646c48035f9829a9395a8b5fc8a048f5274b3\include',
+                    'deps\imgui-1.91.9b-docking', 'deps\xxHash-0.8.4', 'deps\fmt-11.1.4\include',
+                    'deps\abseil-cpp-20240722.0', 'deps\tracy-a64b9a20294d59421a2f57aeca3c6383d8c48169\public',
+                    'deps\zstd-1.5.7\lib', 'deps\zlib-1.3.2', 'deps\libpng-1.6.58',
+                    'deps\sqlite-amalgamation-3510300')
+          $common = @('/nologo', '/w', '/Zs',
+                      '/DOTHERM_UWP=1', '/DWINAPI_FAMILY=2', '/D_WIN32_WINNT=0x0A00', '/DNOMINMAX',
+                      '/D_CRT_SECURE_NO_WARNINGS', '/DTARGET_PC', '/DAURORA', '/DAURORA_ENABLE_GX',
+                      '/DWEBGPU_DAWN', '/DAURORA_CACHE_USE_ZSTD', '/DDAWN_ENABLE_BACKEND_D3D12',
+                      '/DIMGUI_IMPL_WEBGPU_BACKEND_DAWN', '/DIMGUI_USER_CONFIG=\"aurora/imgui_config.h\"')
+          foreach ($i in $incs) { $common += "/I$i" }
+
+          # La lista de fuentes sale de los .cmake de aurora, para no escribirla a mano.
+          $list = foreach ($m in 'core', 'gx', 'pad', 'si', 'mtx', 'vi') {
+            $text = Get-Content "aurora\cmake\aurora_$m.cmake" -Raw
+            [regex]::Matches($text, 'lib/[\w/]+\.(cpp|c)\b') | ForEach-Object { 'aurora\' + $_.Value.Replace('/', '\') }
+          }
+          $list += 'aurora\lib\imgui_config.cpp'
+          foreach ($b in 'sdl3', 'sdlrenderer3', 'wgpu') { $list += "deps\imgui-1.91.9b-docking\backends\imgui_impl_$b.cpp" }
+          $files = $list | Sort-Object -Unique | ForEach-Object { Get-Item $_ }
+          if ($files.Count -lt 60) { throw "Solo se encontraron $($files.Count) archivos; revisar la lista" }
+
+          New-Item -ItemType Directory scan\logs -Force | Out-Null
+          $results = @()
+          foreach ($f in $files) {
+            $rel = $f.FullName.Substring((Get-Location).Path.Length + 1)
+            $lang = if ($f.Extension -eq '.c') { @('/std:c11') } else { @('/std:c++20', '/EHsc', '/FIcstdint') }
+            $out = @(& $clang @common @lang $f.FullName 2>&1)
+            $ok = ($LASTEXITCODE -eq 0)
+            $first = ''
+            if (-not $ok) {
+              $errLines = @($out | Where-Object { $_ -match 'error' })
+              if ($errLines.Count -gt 0) { $first = [string]$errLines[0] } else { $first = [string]$out[0] }
+              $first = $first.Replace((Get-Location).Path + '\', '').Replace('|', '/')
+              if ($first.Length -gt 230) { $first = $first.Substring(0, 230) }
+              $name = $rel.Replace('\', '_')
+              $out | Select-Object -First 60 | Set-Content "scan\logs\$name.txt" -Encoding utf8
+            }
+            $results += [pscustomobject]@{ File = $rel; Ok = $ok; Error = $first }
+            Write-Host ("{0,-8} {1}" -f $(if ($ok) { 'ok' } else { 'FALLA' }), $rel)
+          }
+
+          $bad = @($results | Where-Object { -not $_.Ok })
+          $md = @()
+          $md += "## Fase 2b: aurora con clang-cl y OTHERM_UWP"
+          $md += ""
+          $md += "Archivos revisados: $($results.Count). Compilan: $($results.Count - $bad.Count). Fallan: $($bad.Count)."
+          $md += ""
+          $md += "Solo sintaxis: no comprueba que enlace ni que funcione."
+          $md += ""
+          if ($bad.Count -gt 0) {
+            $md += "### Errores más repetidos"
+            $md += ""
+            $md += "| Veces | Error |"
+            $md += "|---|---|"
+            $groups = $bad | Group-Object { if ($_.Error -match 'error:?\s*(.*)$') { $Matches[1] } else { $_.Error } } | Sort-Object Count -Descending | Select-Object -First 15
+            foreach ($g in $groups) { $md += "| $($g.Count) | $($g.Name) |" }
+            $md += ""
+            $md += "### Archivos que fallan"
+            $md += ""
+            $md += "| Archivo | Primer error |"
+            $md += "|---|---|"
+            foreach ($b in $bad) { $md += "| $($b.File) | $($b.Error) |" }
+          }
+          $md | Set-Content scan\resumen.md -Encoding utf8
+          $md | Add-Content $env:GITHUB_STEP_SUMMARY
+          exit 0
+
+      - name: Subir informe
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: uwp-aurora-informe
+          path: |
+            scan/resumen.md
+            scan/logs
