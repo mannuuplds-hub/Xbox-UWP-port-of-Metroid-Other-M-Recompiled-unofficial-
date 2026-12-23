@@ -10,7 +10,7 @@ namespace DiscordPresence {
 // The Discord application the port shows as (its name and icon are set in Discord's developer portal).
 inline constexpr char kApplicationId[] = "1575365757578252388";
 
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) || defined(OTHERM_UWP)
 inline void Start() {}
 inline bool Enabled() { return false; }
 inline void SetEnabled(bool) {}
