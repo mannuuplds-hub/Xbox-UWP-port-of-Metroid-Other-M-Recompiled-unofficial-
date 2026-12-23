@@ -68,7 +68,7 @@ std::atomic_bool g_surfaceReady = true;
 #endif
 bool g_lastPaused = false;
 bool g_gotFocus = false;
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(OTHERM_UWP)
 WNDPROC g_prevWindowProc = nullptr;
 // Native window handle captured once when the hook is installed. The presenter checks the native
 // size several times per slot, which used to be an SDL lookup for a handle that never changes.
@@ -135,7 +135,7 @@ void uninstall_window_proc_hook() noexcept {
 }
 #endif
 
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(OTHERM_UWP)
 // A fullscreen window covers its monitor exactly. After a slow first start on a cold PC one came up shifted until the player
 // switched away and back twice (GitHub #78; how it got there is not known), so it is looked at twice a second, and one
 // found elsewhere on two looks in a row is put back.
@@ -176,7 +176,7 @@ void check_fullscreen_placement() noexcept {
 // Native client size of the window without going through SDL. Returns false when the platform has
 // no cheap native query, in which case callers fall back to get_window_size().
 bool query_native_client_size(uint32_t& width, uint32_t& height) noexcept {
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(OTHERM_UWP)
   const uint64_t cached = g_nativeClientSize.load(std::memory_order_acquire);
   if (cached != 0) {
     width = static_cast<uint32_t>(cached >> 32);
@@ -432,7 +432,7 @@ const AuroraEvent* poll_events() {
     handle(event);
   }
   if (gate) input::controllers_unlock();
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(OTHERM_UWP)
   check_fullscreen_placement();
 #endif
   g_events.push_back(AuroraEvent{
@@ -442,7 +442,7 @@ const AuroraEvent* poll_events() {
 }
 
 bool create_window(AuroraBackend backend) {
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(OTHERM_UWP)
   // A start from a cold disk can keep this thread busy for seconds; Windows would then put a "Not Responding" stand-in in
   // the window's place, which the switch to fullscreen does not reach (GitHub #78).
   DisableProcessWindowsGhosting();
@@ -515,7 +515,7 @@ bool create_window(AuroraBackend backend) {
   SDL_SetWindowMinimumSize(g_window, 640, 480);
   g_displayMode.store(g_config.startFullscreen ? AURORA_DISPLAY_MODE_BORDERLESS : AURORA_DISPLAY_MODE_WINDOWED,
                       std::memory_order_release);
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(OTHERM_UWP)
   install_window_proc_hook();
 #endif
   set_window_icon();
@@ -541,7 +541,7 @@ bool create_renderer() {
 }
 
 void destroy_window() {
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(OTHERM_UWP)
   uninstall_window_proc_hook();
 #endif
   if (g_renderer != nullptr) {

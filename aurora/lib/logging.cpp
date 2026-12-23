@@ -28,7 +28,7 @@ void Module::show_fatal_dialog(const char* module, std::string_view message) noe
     body += ":\n\n";
     body.append(message.data(), message.size());
     body += "\n\nSee the console and log files for more details.";
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(OTHERM_UWP)
     ::MessageBoxA(nullptr, body.c_str(), "Aurora fatal error",
                   MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TASKMODAL);
 #else
