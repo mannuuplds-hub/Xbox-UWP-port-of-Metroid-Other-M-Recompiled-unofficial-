@@ -1,0 +1,119 @@
+name: UWP Fase 2b - escaneo de todo el runtime
+
+# Pasa cada .cpp de runtime/src por clang-cl (solo sintaxis, sin enlazar) con OTHERM_UWP
+# y reporta qué archivos fallan y cuál es el primer error de cada uno.
+# No usa ni sube archivos del juego.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [uwp]
+    paths:
+      - ".github/workflows/uwp-fase2b-scan.yml"
+      - "runtime/include/**"
+      - "runtime/src/**"
+      - "aurora/include/**"
+
+jobs:
+  scan:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bajar cabeceras externas (SDL3, imgui, Dawn)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory deps -Force | Out-Null
+          New-Item -ItemType Directory deps\dawn -Force | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/libsdl-org/SDL/archive/refs/tags/release-3.4.4.tar.gz" -OutFile deps\sdl.tgz
+          Invoke-WebRequest -Uri "https://github.com/ocornut/imgui/archive/refs/tags/v1.91.9b-docking.tar.gz" -OutFile deps\imgui.tgz
+          Invoke-WebRequest -Uri "https://github.com/theofficialgman/dawn-build/releases/download/v20260603.191052/dawn-windows-amd64.tar.gz" -OutFile deps\dawn.tgz
+          tar -xzf deps\sdl.tgz -C deps
+          tar -xzf deps\imgui.tgz -C deps
+          tar -xzf deps\dawn.tgz -C deps\dawn
+          Get-ChildItem deps -Directory | ForEach-Object { $_.FullName }
+          if (-not (Test-Path deps\SDL-release-3.4.4\include\SDL3\SDL.h)) { throw "Faltan las cabeceras de SDL3" }
+          if (-not (Test-Path deps\imgui-1.91.9b-docking\imgui.h)) { throw "Falta imgui" }
+          if (-not (Test-Path deps\dawn\include\webgpu\webgpu.h)) { throw "Faltan las cabeceras de Dawn" }
+
+      - name: Compilar cada archivo del runtime con clang-cl
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+
+          $vs = "C:\Program Files\Microsoft Visual Studio\2022\Enterprise"
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" && set" | ForEach-Object {
+            if ($_ -match '^(.*?)=(.*)$') { Set-Item -Path "env:$($Matches[1])" -Value $Matches[2] }
+          }
+          $clang = (Get-Command clang-cl -ErrorAction SilentlyContinue).Source
+          if (-not $clang) { $clang = "$vs\VC\Tools\Llvm\x64\bin\clang-cl.exe" }
+          if (-not (Test-Path $clang)) { throw "No se encontró clang-cl en el runner" }
+          & $clang --version 2>&1 | Select-Object -First 2
+
+          $incs = @('runtime\include', 'runtime\third_party', 'runtime\third_party\pugixml', 'runtime\third_party\toml11',
+                    'runtime\third_party\libco', 'runtime\third_party\qrcodegen', 'aurora\include',
+                    'deps\SDL-release-3.4.4\include', 'deps\imgui-1.91.9b-docking', 'deps\dawn\include')
+          $flags = @('/nologo', '/w', '/Zs', '/std:c++20', '/EHsc',
+                     '/DOTHERM_UWP=1', '/DWINAPI_FAMILY=2', '/D_WIN32_WINNT=0x0A00', '/DNOMINMAX',
+                     '/D_CRT_SECURE_NO_WARNINGS', '/DCRYPTOPP_DISABLE_ASM', '/DCRYPTOPP_NO_GLOBAL_BYTE',
+                     '/DIMGUI_USER_CONFIG="aurora/imgui_config.h"')
+          foreach ($i in $incs) { $flags += "/I$i" }
+
+          # Archivos de otras plataformas o que el CMake del original ya excluye.
+          $skip = '\\android\\|\\macos\\|guest_flat_memory_macos|engine_loader\.cpp'
+          $files = Get-ChildItem runtime\src -Recurse -Filter *.cpp | Where-Object { $_.FullName -notmatch $skip } | Sort-Object FullName
+
+          New-Item -ItemType Directory scan\logs -Force | Out-Null
+          $results = @()
+          foreach ($f in $files) {
+            $rel = $f.FullName.Substring((Get-Location).Path.Length + 1)
+            $out = @(& $clang @flags $f.FullName 2>&1)
+            $ok = ($LASTEXITCODE -eq 0)
+            $first = ''
+            if (-not $ok) {
+              $errLines = @($out | Where-Object { $_ -match 'error' })
+              if ($errLines.Count -gt 0) { $first = [string]$errLines[0] } else { $first = [string]$out[0] }
+              $first = $first.Replace((Get-Location).Path + '\', '').Replace('|', '/')
+              if ($first.Length -gt 230) { $first = $first.Substring(0, 230) }
+              $name = $rel.Replace('\', '_')
+              $out | Select-Object -First 60 | Set-Content "scan\logs\$name.txt" -Encoding utf8
+            }
+            $results += [pscustomobject]@{ File = $rel; Ok = $ok; Error = $first }
+            Write-Host ("{0,-8} {1}" -f $(if ($ok) { 'ok' } else { 'FALLA' }), $rel)
+          }
+
+          $bad = @($results | Where-Object { -not $_.Ok })
+          $md = @()
+          $md += "## Fase 2b: runtime completo con clang-cl y OTHERM_UWP"
+          $md += ""
+          $md += "Archivos revisados: $($results.Count). Compilan: $($results.Count - $bad.Count). Fallan: $($bad.Count)."
+          $md += ""
+          $md += "Se omitieron los de Android y macOS y engine_loader.cpp. Faltan a propósito las cabeceras de dav1d y mbedtls (en Windows no se usa mbedtls)."
+          $md += ""
+          if ($bad.Count -gt 0) {
+            $md += "### Errores más repetidos"
+            $md += ""
+            $md += "| Veces | Error |"
+            $md += "|---|---|"
+            $groups = $bad | Group-Object { if ($_.Error -match 'error:?\s*(.*)$') { $Matches[1] } else { $_.Error } } | Sort-Object Count -Descending | Select-Object -First 15
+            foreach ($g in $groups) { $md += "| $($g.Count) | $($g.Name) |" }
+            $md += ""
+            $md += "### Archivos que fallan"
+            $md += ""
+            $md += "| Archivo | Primer error |"
+            $md += "|---|---|"
+            foreach ($b in $bad) { $md += "| $($b.File) | $($b.Error) |" }
+          }
+          $md | Set-Content scan\resumen.md -Encoding utf8
+          $md | Add-Content $env:GITHUB_STEP_SUMMARY
+          exit 0
+
+      - name: Subir informe
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: uwp-fase2b-informe
+          path: |
+            scan/resumen.md
+            scan/logs
