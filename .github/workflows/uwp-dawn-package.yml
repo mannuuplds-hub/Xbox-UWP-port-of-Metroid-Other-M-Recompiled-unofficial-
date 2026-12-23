@@ -9,6 +9,7 @@ on:
     branches: [uwp]
     paths:
       - ".github/workflows/uwp-dawn-package.yml"
+      - "aurora/cmake/AuroraDawnProvider.cmake"
 
 env:
   # google/dawn de la version v20260603.191052, la que fija aurora (segun encounter/dawn-build)
@@ -100,7 +101,7 @@ jobs:
           $dawn = "$env:GITHUB_WORKSPACE/dawn-uwp".Replace('\', '/')
           New-Item -ItemType Directory out -Force | Out-Null
 
-          cmake -S runtime -B build -G Ninja `
+          cmake -S runtime -B D:/d/a -G Ninja `
             "-DCMAKE_BUILD_TYPE=Release" `
             "-DCMAKE_C_COMPILER=$clang" "-DCMAKE_CXX_COMPILER=$clang" `
             "-DCMAKE_CXX_FLAGS=/DWIN32 /D_WINDOWS /EHsc /FIcstdint /DMKW_CRYPTOPP_ALLOW_CLANG_MSVC_ABI" `
@@ -113,7 +114,7 @@ jobs:
 
           $build = -1
           if ($configure -eq 0) {
-            cmake --build build --target aurora_core aurora_gx aurora_pad aurora_si aurora_mtx aurora_vi -- -k 0 2>&1 |
+            cmake --build D:/d/a --target aurora_core aurora_gx aurora_pad aurora_si aurora_mtx aurora_vi -- -k 0 2>&1 |
               Tee-Object out\compilar.log
             $build = $LASTEXITCODE
           }
