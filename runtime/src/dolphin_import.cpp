@@ -25,7 +25,9 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#if !defined(OTHERM_UWP)
 #include <shlobj.h>
+#endif
 #else
 #include <unistd.h>
 #endif
@@ -96,7 +98,9 @@ std::vector<Install> Discover() {
     std::vector<Install> out;
     if (const std::string picked = RuntimeConfigFile::DolphinFolder(); !picked.empty())
         AddPicked(out, RuntimeConfigFile::PathFromUtf8(picked));
-#if defined(_WIN32)
+#if defined(OTHERM_UWP)
+    // Xbox: no hay instalación de Dolphin que buscar.
+#elif defined(_WIN32)
     HKEY key = nullptr;
     if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Dolphin Emulator", 0, KEY_QUERY_VALUE, &key) == ERROR_SUCCESS) {
         wchar_t value[MAX_PATH] = {};
@@ -344,13 +348,16 @@ void RestartGame() {
     CpuSpeed::Restore(true);
     SaveSync::Finish();  // a save written just now goes up first
     // Back into the game, not the start screen (main.cpp LauncherWanted): the new process inherits this.
-#if defined(_WIN32)
+#if defined(OTHERM_UWP)
+    // Xbox: la app no puede relanzarse sola; solo se cierra.
+#elif defined(_WIN32)
     SetEnvironmentVariableW(L"OTHERM_SKIP_LAUNCHER", L"1");
 #else
     setenv("OTHERM_SKIP_LAUNCHER", "1", 1);
 #endif
     EndSessionLog("the game restarts itself");  // before the new process looks at this log
-#if defined(_WIN32)
+#if defined(OTHERM_UWP)
+#elif defined(_WIN32)
     wchar_t exe[MAX_PATH] = {};
     GetModuleFileNameW(nullptr, exe, MAX_PATH);
     std::wstring command = GetCommandLineW();

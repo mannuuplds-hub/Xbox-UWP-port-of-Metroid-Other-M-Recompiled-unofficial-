@@ -36,6 +36,8 @@
 #include "save_state.h"
 #include "virtual_remote.h"
 
+#include <aurora/gfx.h>
+
 #include <algorithm>
 #include <chrono>
 #include <cstdarg>

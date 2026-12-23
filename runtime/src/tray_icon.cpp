@@ -1,6 +1,6 @@
 #include "tray_icon.h"
 
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(OTHERM_UWP)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -26,7 +26,7 @@
 #endif
 
 namespace TrayIcon {
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(OTHERM_UWP)
 namespace {
 
 #ifndef NIN_SELECT

@@ -14,7 +14,7 @@
 // Log lines: [discord]. Nothing about the Discord account is read or logged (READY carries the user's name).
 #include "discord_presence.h"
 
-#if !defined(__ANDROID__)
+#if !defined(__ANDROID__) && !defined(OTHERM_UWP)
 
 #include "runtime_config.h"
 #include "runtime_log.h"

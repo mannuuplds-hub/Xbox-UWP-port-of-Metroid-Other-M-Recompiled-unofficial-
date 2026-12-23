@@ -96,7 +96,7 @@ std::string CurlError(int code) {
     }
 }
 
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(OTHERM_UWP)
 // Every curl started here is in a job that closes with this process: quitting the game ends its download at once.
 HANDLE CurlJob() {
     static const HANDLE job = [] {
@@ -116,7 +116,9 @@ HANDLE CurlJob() {
 // ended; Stop() ends them. Their exit codes: -1 when one could not start, kStopped when it was ended.
 std::vector<int> RunCurls(const std::vector<std::vector<std::string>>& commands, const std::function<void()>& poll) {
     std::vector<int> codes(commands.size(), -1);
-#if defined(_WIN32)
+#if defined(OTHERM_UWP)
+    (void)poll;  // Xbox: sin descargas
+#elif defined(_WIN32)
     std::vector<HANDLE> running(commands.size(), nullptr);
     for (size_t i = 0; i < commands.size(); ++i) {
         std::string line = "curl.exe";
@@ -588,7 +590,7 @@ void Run(int pack) {
 const Pack& GetPack(int pack) { return kPacks[std::clamp(pack, 0, kPackCount - 1)]; }
 
 bool Supported() {
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) || defined(OTHERM_UWP)
     return false;
 #else
     return true;
