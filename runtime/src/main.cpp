@@ -64,6 +64,11 @@
 #include <SDL3/SDL_hints.h>
 #include "android_bridge.h"
 #endif
+#if defined(OTHERM_UWP)
+// Only the SDL_RunApp declaration: main() stays ours.
+#define SDL_MAIN_HANDLED
+#include <SDL3/SDL_main.h>
+#endif
 
 #include "frame_input.h"
 #include "det_clock.h"
@@ -2188,6 +2193,11 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char** 
 // Windows region module (engine_usa.dll / engine_pal.dll): src/product/engine_loader.cpp loads it and calls this.
 extern "C" __declspec(dllexport) int SDL_main(int argc, char** argv) {
     return RuntimeMain(argc, argv);
+}
+#elif defined(OTHERM_UWP)
+// UWP: SDL3-UWP starts the app view (CoreWindow) and then calls RuntimeMain from it.
+int main(int argc, char** argv) {
+    return SDL_RunApp(argc, argv, RuntimeMain, nullptr);
 }
 #else
 int main(int argc, char** argv) {
