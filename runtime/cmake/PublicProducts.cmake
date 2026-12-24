@@ -21,12 +21,21 @@ if(OTHERM_PLATFORM_MACOS)
 endif()
 
 function(otherm_apply_common_compile_options target)
-    target_compile_options(${target} PRIVATE -O3 -ffast-math -w -pipe)
+    if(OTHERM_UWP)
+        target_compile_options(${target} PRIVATE /clang:-O3 /clang:-ffast-math -w)
+    else()
+        target_compile_options(${target} PRIVATE -O3 -ffast-math -w -pipe)
+    endif()
 endfunction()
 
 function(otherm_apply_translated_compile_options target)
-    target_compile_options(${target} PRIVATE
-        -O2 ${OTHERM_TRANSLATED_PPC_FP_OPTIONS} -fno-slp-vectorize -w -pipe)
+    if(OTHERM_UWP)
+        target_compile_options(${target} PRIVATE
+            /clang:-O2 ${OTHERM_TRANSLATED_PPC_FP_OPTIONS} /clang:-fno-slp-vectorize -w)
+    else()
+        target_compile_options(${target} PRIVATE
+            -O2 ${OTHERM_TRANSLATED_PPC_FP_OPTIONS} -fno-slp-vectorize -w -pipe)
+    endif()
 endfunction()
 
 function(otherm_configure_object_target target)
@@ -80,7 +89,9 @@ if(TARGET libzstd_static)
         PROPERTIES INCLUDE_DIRECTORIES "$<TARGET_PROPERTY:libzstd_static,INTERFACE_INCLUDE_DIRECTORIES>"
                    COMPILE_DEFINITIONS OTHERM_HAVE_ZSTD=1 SKIP_UNITY_BUILD_INCLUSION ON)
 endif()
-if(OTHERM_PLATFORM_WINDOWS)
+if(OTHERM_UWP)
+    target_link_libraries(otherm_runtime_common PRIVATE windowsapp)
+elseif(OTHERM_PLATFORM_WINDOWS)
     # ole32/uuid: the first-start game folder picker (game_folder.cpp).
     target_link_libraries(otherm_runtime_common PRIVATE shell32 windowsapp ole32 uuid)
 elseif(OTHERM_PLATFORM_LINUX)
@@ -254,7 +265,12 @@ function(otherm_configure_product target)
             $<TARGET_FILE:sqlite3> $<TARGET_FILE_DIR:${target}>)
     endif()
 
-    if(OTHERM_PLATFORM_WINDOWS)
+    if(OTHERM_UWP)
+        # App container libraries only; desktop DLLs such as user32 are not available to UWP apps.
+        target_link_libraries(${target} PRIVATE windowsapp ws2_32 bcrypt d3d12 dxgi dxguid d3dcompiler)
+        set_target_properties(${target} PROPERTIES WIN32_EXECUTABLE TRUE)
+        target_link_options(${target} PRIVATE /APPCONTAINER /ENTRY:mainCRTStartup)
+    elseif(OTHERM_PLATFORM_WINDOWS)
         target_link_libraries(${target} PRIVATE
             dbghelp user32 winmm ws2_32 iphlpapi secur32 crypt32 windowsapp winhttp)
 
@@ -276,7 +292,7 @@ function(otherm_configure_product target)
         target_link_options(${target} PRIVATE "LINKER:-z,max-page-size=16384" "LINKER:--no-undefined")
         set_target_properties(${target} PROPERTIES OUTPUT_NAME main)
     endif()
-    if(OTHERM_PLATFORM_WINDOWS)
+    if(OTHERM_PLATFORM_WINDOWS AND NOT OTHERM_UWP)
         foreach(runtime_dll libc++.dll libunwind.dll)
             execute_process(
                 COMMAND "${CMAKE_CXX_COMPILER}" "--print-file-name=${runtime_dll}"
@@ -380,7 +396,7 @@ endif()
 
 target_precompile_headers(OtherMRecompiled PRIVATE
     "${OTHERM_RUNTIME_SOURCE_DIR}/include/otherm_pch.h")
-if(OTHERM_PLATFORM_WINDOWS)
+if(OTHERM_PLATFORM_WINDOWS AND NOT OTHERM_UWP)
     # The app icon (tools/make-app-icon.py): Explorer, the taskbar and, through SDL's
     # default of the executable's first icon, the game window.
     enable_language(RC)
@@ -418,6 +434,10 @@ if(OTHERM_BASELINE_ARCH_FLAG STREQUAL "-march=x86-64-v3")
 endif()
 foreach(target IN LISTS OTHERM_ALL_BUILD_TARGETS)
     if(TARGET ${target} AND OTHERM_BASELINE_ARCH_FLAG)
-        target_compile_options(${target} PRIVATE ${OTHERM_BASELINE_ARCH_FLAG})
+        if(OTHERM_UWP)
+            target_compile_options(${target} PRIVATE /clang:${OTHERM_BASELINE_ARCH_FLAG})
+        else()
+            target_compile_options(${target} PRIVATE ${OTHERM_BASELINE_ARCH_FLAG})
+        endif()
     endif()
 endforeach()

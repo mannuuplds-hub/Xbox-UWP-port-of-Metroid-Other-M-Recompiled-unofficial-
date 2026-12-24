@@ -137,6 +137,16 @@ target_compile_features(otherm_cryptopp PUBLIC cxx_std_17)
 target_compile_definitions(otherm_cryptopp PUBLIC ${OTHERM_CRYPTOPP_INTERFACE_DEFINITIONS})
 target_compile_options(otherm_cryptopp PRIVATE -w)
 set_target_properties(otherm_cryptopp PROPERTIES UNITY_BUILD OFF)
+if(OTHERM_UWP AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    # Crypto++ uses 128-bit division (__udivti3/__umodti3); with clang-cl it lives in compiler-rt.
+    get_filename_component(_otherm_llvm_bin "${CMAKE_CXX_COMPILER}" DIRECTORY)
+    file(GLOB _otherm_builtins "${_otherm_llvm_bin}/../lib/clang/*/lib/windows/clang_rt.builtins-x86_64.lib")
+    if(NOT _otherm_builtins)
+        message(FATAL_ERROR "clang_rt.builtins-x86_64.lib not found next to ${CMAKE_CXX_COMPILER}")
+    endif()
+    list(GET _otherm_builtins 0 _otherm_builtins)
+    target_link_libraries(otherm_cryptopp PUBLIC "${_otherm_builtins}")
+endif()
 if(OTHERM_PLATFORM_ANDROID)
     set(OTHERM_NDK_CPUFEATURES_DIR "${ANDROID_NDK}/sources/android/cpufeatures")
     target_sources(otherm_cryptopp PRIVATE "${OTHERM_NDK_CPUFEATURES_DIR}/cpu-features.c")
@@ -169,6 +179,12 @@ Scheduling only - never affects output bytes, so it is deliberately outside the 
 set(OTHERM_CPPWINRT_INCLUDE_DIR "" CACHE PATH "Optional self-contained C++/WinRT include directory")
 set(OTHERM_AURORA_DIR "${CMAKE_CURRENT_LIST_DIR}/../aurora")
 set(OTHERM_TRANSLATED_PPC_FP_OPTIONS -fno-fast-math -ffp-contract=off)
+set(OTHERM_QUANTIZED_OPTIONS -O2 -fno-slp-vectorize)
+if(OTHERM_UWP)
+    # clang-cl silently drops unknown GCC-style flags (with -w); /clang: passes them to the compiler.
+    set(OTHERM_TRANSLATED_PPC_FP_OPTIONS /clang:-fno-fast-math /clang:-ffp-contract=off)
+    set(OTHERM_QUANTIZED_OPTIONS /clang:-O2 /clang:-fno-slp-vectorize)
+endif()
 
 set(OTHERM_PPC_SEMANTIC_RUNTIME_SOURCES
     "${CMAKE_CURRENT_LIST_DIR}/src/ppc_helpers.cpp"
@@ -195,7 +211,7 @@ set_source_files_properties("${CMAKE_CURRENT_LIST_DIR}/src/achievements.cpp" "${
     SKIP_UNITY_BUILD_INCLUSION ON
     SKIP_PRECOMPILE_HEADERS ON)
 set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/src/ppc_quantized.cpp" APPEND PROPERTY
-    COMPILE_OPTIONS -O2 -fno-slp-vectorize)
+    COMPILE_OPTIONS ${OTHERM_QUANTIZED_OPTIONS})
 
 if(NOT EXISTS ${OTHERM_AURORA_DIR}/CMakeLists.txt)
     message(FATAL_ERROR "aurora is missing: ${OTHERM_AURORA_DIR}")
@@ -295,6 +311,10 @@ if(OTHERM_PROJECT_COMPILE_DEFINITIONS)
 endif()
 
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS "src/*.cpp")
+if(OTHERM_UWP)
+    # RetroAchievements is removed on Xbox: achievements_uwp.cpp provides the empty functions.
+    list(FILTER SOURCES EXCLUDE REGEX "/src/(achievements|ra_phone|ra_web_login)\\.cpp$")
+endif()
 if(OTHERM_PLATFORM_MACOS)
     list(REMOVE_ITEM SOURCES "${CMAKE_CURRENT_LIST_DIR}/src/guest_flat_memory.cpp")
     if(OTHERM_PLATFORM_MACOS_ARM64)
